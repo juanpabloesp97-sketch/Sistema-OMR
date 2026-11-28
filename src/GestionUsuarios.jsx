@@ -52,7 +52,7 @@ export default function GestionUsuarios({
 
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('evaluacionesatualcance');
+  const [password, setPassword] = useState('');
   const [asignaturasSeleccionadasForm, setAsignaturasSeleccionadasForm] = useState(['Matemática']);
   const [cursosSeleccionadosForm, setCursosSeleccionadosForm] = useState([]);
   const [desplegableAsigFormAbierto, setDesplegableAsigFormAbierto] = useState(false);
@@ -412,7 +412,7 @@ export default function GestionUsuarios({
       alert(`Cuenta creada correctamente para ${nombre.trim()} en ${colegioObjetivoObj.nombre}.`);
       setNombre('');
       setEmail('');
-      setPassword('evaluacionesatualcance');
+      setPassword('');
       setAsignaturasSeleccionadasForm(['Matemática']);
       setCursosSeleccionadosForm([]);
       setDesplegableAsigFormAbierto(false);
@@ -694,7 +694,7 @@ export default function GestionUsuarios({
         </div>
       )}
 
-{/* BANDEJA DE SOLICITUDES DE SOPORTE (SOLO SUPER-ADMIN) */}
+      {/* BANDEJA DE SOLICITUDES DE SOPORTE (SOLO SUPER-ADMIN) */}
       {esSuperAdminGlobal && (
         <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
@@ -778,6 +778,7 @@ export default function GestionUsuarios({
           )}
         </div>
       )}
+
       {/* INDICADOR DE CUPOS DEL PLAN DEL ESTABLECIMIENTO */}
       <div
         style={{

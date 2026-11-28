@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Home, User, GraduationCap, FilePlus2,
-  ChevronDown, ChevronRight, Menu, X, CheckSquare, Users, LogOut, Calendar
+  ChevronDown, ChevronRight, Menu, X, Users, LogOut, Calendar
 } from 'lucide-react';
 
 const ETIQUETAS_ROL = {
@@ -90,7 +90,7 @@ export default function Sidebar({
       {/* Cabecera */}
       <div
         style={{
-          padding: '16px 14px',
+          padding: '14px 12px',
           borderBottom: '1px solid #e2e8f0',
           display: 'flex',
           alignItems: 'center',
@@ -103,14 +103,24 @@ export default function Sidebar({
             onClick={() => setVistaActiva('inicio')}
             style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', overflow: 'hidden' }}
           >
-            <CheckSquare size={22} color="#2563eb" style={{ flexShrink: 0 }} />
+            <img
+              src="/logo-aulametrica.png"
+              alt="AulaMétrica"
+              style={{ width: '32px', height: '32px', objectFit: 'contain', borderRadius: '6px', flexShrink: 0 }}
+            />
             <div style={{ overflow: 'hidden' }}>
               <div style={{ fontWeight: '800', fontSize: '15px', color: '#0f172a', lineHeight: 1.1 }}>
-                Sistema OMR
+                AulaMétrica
+              </div>
+              <div
+                title="De la hoja al análisis en segundos"
+                style={{ fontSize: '10.5px', fontWeight: '600', color: '#0ea5e9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}
+              >
+                De la hoja al análisis en segundos
               </div>
               <div
                 title={profesor?.establecimiento || 'Gestión Escolar'}
-                style={{ fontSize: '11.5px', fontWeight: '600', color: '#2563eb', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}
+                style={{ fontSize: '11px', fontWeight: '600', color: '#2563eb', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '1px' }}
               >
                 {profesor?.establecimiento || 'Gestión Escolar'}
               </div>
@@ -396,7 +406,7 @@ export default function Sidebar({
                                         }}
                                         title={ev.titulo}
                                       >
-                                        - {ev.titulo}
+- {ev.titulo}
                                       </button>
                                     ))}
                                   </div>

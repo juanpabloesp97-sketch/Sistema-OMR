@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, Mail, LogIn, AlertCircle, CheckSquare, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { Lock, Mail, LogIn, AlertCircle, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
 export default function Login() {
@@ -120,24 +120,21 @@ export default function Login() {
         }}
       >
         <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-          <div
+          <img
+            src="/logo-aulametrica.png"
+            alt="AulaMétrica"
             style={{
-              width: '52px',
-              height: '52px',
-              background: '#eff6ff',
-              borderRadius: '14px',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              marginBottom: '12px'
+              maxWidth: '210px',
+              height: 'auto',
+              margin: '0 auto 12px auto',
+              display: 'block',
+              borderRadius: '10px'
             }}
-          >
-            <CheckSquare size={28} color="#2563eb" />
-          </div>
-          <h1 style={{ margin: 0, fontSize: '22px', fontWeight: '800', color: '#0f172a' }}>
-            Sistema OMR Escolar
-          </h1>
-          <p style={{ margin: '6px 0 0 0', fontSize: '13.5px', color: '#64748b' }}>
+          />
+          <p style={{ margin: '0 0 8px 0', fontSize: '12.5px', fontWeight: '700', color: '#0ea5e9' }}>
+            De la hoja al análisis en segundos
+          </p>
+          <p style={{ margin: 0, fontSize: '13.5px', color: '#64748b' }}>
             {modo === 'login' && 'Acceso exclusivo para docentes habilitados'}
             {modo === 'recuperar' && 'Recuperación de contraseña institucional'}
             {modo === 'nueva_clave' && 'Define tu nueva contraseña personal'}

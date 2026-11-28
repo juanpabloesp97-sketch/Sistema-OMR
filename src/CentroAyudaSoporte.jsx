@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  HelpCircle, X, Send, Sparkles, MessageSquarePlus, CheckCircle2, Bot
+  HelpCircle, X, Send, Sparkles, MessageSquarePlus, CheckCircle2
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -19,7 +19,7 @@ export default function CentroAyudaSoporte({ profesor, colegioActual }) {
   const [mensajes, setMensajes] = useState([
     {
       role: 'assistant',
-      content: `¡Hola ${profesor?.nombre?.split(' ')[0] || ''}! Soy el asistente de ayuda de Sistema OMR. ¿En qué te puedo ayudar hoy?`
+      content: `¡Hola ${profesor?.nombre?.split(' ')[0] || ''}! Soy el asistente de ayuda de AulaMétrica (De la hoja al análisis en segundos). ¿En qué te puedo ayudar hoy?`
     }
   ]);
   const [inputPregunta, setInputPregunta] = useState('');
@@ -117,7 +117,7 @@ export default function CentroAyudaSoporte({ profesor, colegioActual }) {
       <button
         type="button"
         onClick={() => setAbierto((prev) => !prev)}
-        title="Centro de Ayuda IA y Soporte"
+        title="Centro de Ayuda IA y Soporte — AulaMétrica"
         style={{
           position: 'fixed',
           right: '22px',
@@ -164,11 +164,15 @@ export default function CentroAyudaSoporte({ profesor, colegioActual }) {
         >
           {/* Cabecera */}
           <div style={{ background: '#1e3a8a', color: '#ffffff', padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Bot size={20} color="#93c5fd" />
+            <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
+              <img
+                src="/logo-aulametrica.png"
+                alt="AulaMétrica"
+                style={{ width: '28px', height: '28px', objectFit: 'contain', background: '#ffffff', borderRadius: '6px', padding: '2px', flexShrink: 0 }}
+              />
               <div>
-                <div style={{ fontWeight: '800', fontSize: '14.5px' }}>Centro de Ayuda y Soporte</div>
-                <div style={{ fontSize: '11px', color: '#bfdbfe' }}>Asistente IA • Respuesta inmediata</div>
+                <div style={{ fontWeight: '800', fontSize: '14.5px' }}>AulaMétrica • Ayuda y Soporte</div>
+                <div style={{ fontSize: '11px', color: '#bfdbfe' }}>De la hoja al análisis en segundos</div>
               </div>
             </div>
             <button
@@ -297,7 +301,7 @@ export default function CentroAyudaSoporte({ profesor, colegioActual }) {
               >
                 <input
                   type="text"
-                  placeholder="Escribe tu duda sobre la plataforma..."
+                  placeholder="Escribe tu duda sobre AulaMétrica..."
                   value={inputPregunta}
                   onChange={(e) => setInputPregunta(e.target.value)}
                   style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px' }}
