@@ -1,11 +1,20 @@
 <!doctype html>
 <html lang="es">
   <head>
-    <meta name="color-scheme" content="light only" />
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/logo-aulametrica.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AulaMétrica — De la hoja al análisis en segundos</title>
+    <link rel="icon" type="image/png" href="/logo-aulametrica.png" />
+    <script>
+      if (window.location.hostname === 'sistema-omr.vercel.app') {
+        window.location.replace(
+          'https://aulametrica.cl' +
+            window.location.pathname +
+            window.location.search +
+            window.location.hash
+        );
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
