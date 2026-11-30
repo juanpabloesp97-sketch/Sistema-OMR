@@ -9,17 +9,6 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
-const PALETA_CURSOS = [
-  '#2563eb', // Azul
-  '#10b981', // Verde
-  '#f59e0b', // Ámbar
-  '#8b5cf6', // Violeta
-  '#ec4899', // Fucsia
-  '#06b6d4', // Cian
-  '#f97316', // Naranja
-  '#14b8a6'  // Turquesa
-];
-
 function hexToRgb(hex) {
   const clean = String(hex || '#2563eb').replace('#', '');
   const full = clean.length === 3
@@ -27,6 +16,16 @@ function hexToRgb(hex) {
     : clean.padEnd(6, '0');
   const num = parseInt(full, 16);
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function abreviarCurso(nombre = '') {
+  const limpio = String(nombre || '').trim();
+  const match = limpio.match(/^(\d+[°º]?\s*(?:medio|básico|basico)?)\s*([a-zA-Z])$/i);
+  if (match) {
+    const grado = match[1].replace(/básico|basico/gi, 'B').replace(/medio/gi, 'M').replace(/\s+/g, '');
+    return `${grado}${match[2].toUpperCase()}`;
+  }
+  return limpio.length > 8 ? limpio.slice(0, 8) : limpio;
 }
 
 export default function AnalisisPanel({
@@ -376,9 +375,9 @@ export default function AnalisisPanel({
     });
     return Array.from(setCursos)
       .sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))
-      .map((nombre, idx) => ({
+      .map((nombre) => ({
         nombre,
-        color: PALETA_CURSOS[idx % PALETA_CURSOS.length]
+        corto: abreviarCurso(nombre)
       }));
   }, [resultados]);
 
@@ -404,7 +403,7 @@ export default function AnalisisPanel({
         const pctCurso = totalDelCurso > 0 ? Math.round((estDelCursoEnGrupo.length / totalDelCurso) * 100) : 0;
         return {
           curso: cObj.nombre,
-          color: cObj.color,
+          corto: cObj.corto,
           cantidad: estDelCursoEnGrupo.length,
           totalCurso: totalDelCurso,
           pctCurso,
@@ -500,9 +499,14 @@ export default function AnalisisPanel({
         const pctC = !esAnulada && statsC.totalAlumnosCurso > 0 && puntajeItem > 0
           ? Math.round((statsC.sumaPts / (statsC.totalAlumnosCurso * puntajeItem)) * 100)
           : 0;
+        const nivelCursoItem = esAnulada
+          ? { id: 'anulada', label: 'Anulada', color: '#94a3b8' }
+          : clasificarDesempeno(pctC);
+
         return {
           curso: cObj.nombre,
-          color: cObj.color,
+          corto: cObj.corto,
+          colorDesempeno: nivelCursoItem.color,
           pctLogro: pctC,
           aciertos: statsC.aciertosCurso,
           total: statsC.totalAlumnosCurso
@@ -1121,7 +1125,7 @@ export default function AnalisisPanel({
   };
 
   const anchoGrupoPregunta = mostrarBarrasMultiplesPorCurso
-    ? Math.max(54, cursosUnicos.length * 22 + 16)
+    ? Math.max(76, cursosUnicos.length * 36 + 18)
     : 32;
 
   return (
@@ -1404,7 +1408,7 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 2: GRUPOS DE DESEMPEÑO (BARRAS SIMPLES O MÚLTIPLES POR CURSO) */}
+      {/* SECCIÓN DESPLEGABLE 2: GRUPOS DE DESEMPEÑO */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1413,7 +1417,7 @@ export default function AnalisisPanel({
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-              Grupos de Desempeño {mostrarBarrasMultiplesPorCurso ? '(Comparativo por Curso)' : ''}
+              Grupos de Desempeño {mostrarBarrasMultiplesPorCurso ? '(Por Curso)' : ''}
             </h3>
             <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
               Distribución de estudiantes en 5 tramos • Haz clic para {seccionesAbiertas.grupos ? 'contraer' : 'desplegar'}
@@ -1428,23 +1432,9 @@ export default function AnalisisPanel({
         {seccionesAbiertas.grupos && (
           <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-              <div>
-                {mostrarBarrasMultiplesPorCurso ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>Cursos:</span>
-                    {cursosUnicos.map((cObj) => (
-                      <span key={cObj.nombre} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: '800', color: '#0f172a', background: '#f8fafc', padding: '4px 10px', borderRadius: '999px', border: '1px solid #cbd5e1' }}>
-                        <span style={{ width: '11px', height: '11px', borderRadius: '3px', background: cObj.color }} />
-                        {cObj.nombre}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ margin: 0, fontSize: '13px', color: '#2563eb', fontWeight: '600' }}>
-                    Haz clic en una barra para ver la nómina de estudiantes del grupo
-                  </p>
-                )}
-              </div>
+              <p style={{ margin: 0, fontSize: '13px', color: '#2563eb', fontWeight: '600' }}>
+                Haz clic en una barra para ver la nómina de estudiantes
+              </p>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11.5px' }}>
                 {gruposDesempeno.map((g) => (
@@ -1457,8 +1447,8 @@ export default function AnalisisPanel({
             </div>
 
             <div style={{ overflowX: 'auto', paddingBottom: '6px' }}>
-              <div style={{ minWidth: mostrarBarrasMultiplesPorCurso ? `${Math.max(640, cursosUnicos.length * 140)}px` : 'auto' }}>
-                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '220px', padding: '26px 12px 0 12px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1', gap: mostrarBarrasMultiplesPorCurso ? '14px' : '0' }}>
+              <div style={{ minWidth: mostrarBarrasMultiplesPorCurso ? `${Math.max(720, cursosUnicos.length * 190)}px` : 'auto' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '240px', padding: '32px 12px 0 12px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1', gap: mostrarBarrasMultiplesPorCurso ? '14px' : '0' }}>
                   {gruposDesempeno.map((g) => {
                     if (mostrarBarrasMultiplesPorCurso) {
                       return (
@@ -1469,13 +1459,13 @@ export default function AnalisisPanel({
                             display: 'flex',
                             alignItems: 'flex-end',
                             justifyContent: 'center',
-                            gap: '5px',
+                            gap: '6px',
                             borderRight: '1px dashed #e2e8f0',
                             paddingRight: '8px'
                           }}
                         >
                           {g.porCurso.map((cStat) => {
-                            const hBar = Math.round((cStat.cantidad / maxAlumnosGrupoPorCurso) * 155);
+                            const hBar = Math.round((cStat.cantidad / maxAlumnosGrupoPorCurso) * 150);
                             return (
                               <div
                                 key={cStat.curso}
@@ -1491,21 +1481,21 @@ export default function AnalisisPanel({
                                   flexDirection: 'column',
                                   alignItems: 'center',
                                   flex: 1,
-                                  minWidth: '30px',
+                                  minWidth: '38px',
                                   cursor: 'pointer'
                                 }}
                                 title={`${cStat.curso} en ${g.label}: ${cStat.cantidad} est. (${cStat.pctCurso}%)`}
                               >
-                                <span style={{ fontSize: '10px', fontWeight: '800', color: '#0f172a', marginBottom: '4px', textAlign: 'center', lineHeight: 1.15 }}>
-                                  {cStat.cantidad}
-                                  <div style={{ fontSize: '9px', color: '#64748b' }}>({cStat.pctCurso}%)</div>
-                                </span>
+                                <div style={{ fontSize: '9.5px', fontWeight: '800', color: '#1e293b', marginBottom: '4px', textAlign: 'center', lineHeight: 1.15 }}>
+                                  <div>{cStat.corto}</div>
+                                  <div>{cStat.cantidad} ({cStat.pctCurso}%)</div>
+                                </div>
                                 <div
                                   style={{
-                                    width: '82%',
-                                    maxWidth: '30px',
+                                    width: '80%',
+                                    maxWidth: '34px',
                                     height: `${Math.max(6, hBar)}px`,
-                                    background: cStat.color,
+                                    background: g.color,
                                     borderRadius: '5px 5px 0 0',
                                     boxShadow: '0 2px 4px rgba(0,0,0,0.08)'
                                   }}
@@ -1572,7 +1562,7 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 3: GRÁFICO DE LOGRO POR PREGUNTA (BARRA SIMPLE O MÚLTIPLE POR CURSO) */}
+      {/* SECCIÓN DESPLEGABLE 3: GRÁFICO DE LOGRO POR PREGUNTA */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1581,7 +1571,7 @@ export default function AnalisisPanel({
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-              Porcentaje de Logro por Pregunta {mostrarBarrasMultiplesPorCurso ? '(Comparativo por Curso)' : ''}
+              Porcentaje de Logro por Pregunta {mostrarBarrasMultiplesPorCurso ? '(Por Curso)' : ''}
             </h3>
             <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
               {numPreguntas} preguntas evaluadas • Haz clic para {seccionesAbiertas.preguntas ? 'contraer' : 'desplegar'}
@@ -1596,23 +1586,9 @@ export default function AnalisisPanel({
         {seccionesAbiertas.preguntas && (
           <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-              <div>
-                {mostrarBarrasMultiplesPorCurso ? (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>Cursos:</span>
-                    {cursosUnicos.map((cObj) => (
-                      <span key={cObj.nombre} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: '800', color: '#0f172a', background: '#f8fafc', padding: '4px 10px', borderRadius: '999px', border: '1px solid #cbd5e1' }}>
-                        <span style={{ width: '11px', height: '11px', borderRadius: '3px', background: cObj.color }} />
-                        {cObj.nombre}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <p style={{ margin: 0, fontSize: '12.5px', color: '#64748b' }}>
-                    Coloreado por nivel de logro. <strong>Haz clic en cualquier barra</strong> para ver el detalle.
-                  </p>
-                )}
-              </div>
+              <p style={{ margin: 0, fontSize: '12.5px', color: '#64748b' }}>
+                Coloreado por nivel de logro. <strong>Haz clic en cualquier barra</strong> para ver el detalle.
+              </p>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <button
@@ -1667,7 +1643,7 @@ export default function AnalisisPanel({
 
             <div style={{ overflowX: 'auto', paddingBottom: '8px' }}>
               <div style={{ minWidth: `${Math.max(650, numPreguntas * anchoGrupoPregunta)}px` }}>
-                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: '225px', padding: '26px 8px 0 8px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1', gap: mostrarBarrasMultiplesPorCurso ? '10px' : '4px' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: '240px', padding: '32px 8px 0 8px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1', gap: mostrarBarrasMultiplesPorCurso ? '12px' : '4px' }}>
                   {preguntasOrdenadas.map((it) => {
                     if (mostrarBarrasMultiplesPorCurso) {
                       return (
@@ -1682,10 +1658,10 @@ export default function AnalisisPanel({
                             display: 'flex',
                             alignItems: 'flex-end',
                             justifyContent: 'center',
-                            gap: '3px',
+                            gap: '4px',
                             cursor: 'pointer',
                             borderRight: '1px dashed #e2e8f0',
-                            paddingRight: '6px'
+                            paddingRight: '8px'
                           }}
                           title={`P${it.numero}: ${it.porCurso.map((c) => `${c.curso}: ${c.pctLogro}%`).join(' | ')}`}
                         >
@@ -1697,18 +1673,19 @@ export default function AnalisisPanel({
                                 flexDirection: 'column',
                                 alignItems: 'center',
                                 flex: 1,
-                                minWidth: '18px'
+                                minWidth: '28px'
                               }}
                             >
-                              <span style={{ fontSize: '9.5px', fontWeight: '800', color: '#334155', marginBottom: '3px' }}>
-                                {it.anulada ? 'AN' : `${cStat.pctLogro}%`}
-                              </span>
+                              <div style={{ fontSize: '9px', fontWeight: '800', color: '#1e293b', marginBottom: '4px', textAlign: 'center', lineHeight: 1.15 }}>
+                                <div>{cStat.corto}</div>
+                                <div>{it.anulada ? 'AN' : `${cStat.pctLogro}%`}</div>
+                              </div>
                               <div
                                 style={{
                                   width: '100%',
-                                  maxWidth: '20px',
-                                  height: `${Math.max(6, Math.round((cStat.pctLogro / 100) * 165))}px`,
-                                  background: it.anulada ? '#94a3b8' : cStat.color,
+                                  maxWidth: '24px',
+                                  height: `${Math.max(6, Math.round((cStat.pctLogro / 100) * 155))}px`,
+                                  background: it.anulada ? '#94a3b8' : cStat.colorDesempeno,
                                   borderRadius: '4px 4px 0 0',
                                   transition: 'height 0.25s ease'
                                 }}
@@ -1754,7 +1731,7 @@ export default function AnalisisPanel({
                   })}
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px 0 8px', gap: mostrarBarrasMultiplesPorCurso ? '10px' : '4px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px 0 8px', gap: mostrarBarrasMultiplesPorCurso ? '12px' : '4px' }}>
                   {preguntasOrdenadas.map((it) => (
                     <div
                       key={it.numero}
@@ -1769,7 +1746,7 @@ export default function AnalisisPanel({
                         fontWeight: '800',
                         color: '#1e293b',
                         cursor: 'pointer',
-                        minWidth: mostrarBarrasMultiplesPorCurso ? '40px' : '24px'
+                        minWidth: mostrarBarrasMultiplesPorCurso ? '52px' : '24px'
                       }}
                     >
                       P{it.numero}
@@ -2617,10 +2594,10 @@ export default function AnalisisPanel({
                       {itemActivoModal.porCurso.map((cStat) => (
                         <div key={cStat.curso} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: '700', color: '#0f172a' }}>
-                            <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: cStat.color }} />
+                            <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: cStat.colorDesempeno }} />
                             {cStat.curso}
                           </span>
-                          <span style={{ fontWeight: '800', color: cStat.color }}>
+                          <span style={{ fontWeight: '800', color: cStat.colorDesempeno }}>
                             {cStat.pctLogro}% ({cStat.aciertos}/{cStat.total})
                           </span>
                         </div>
