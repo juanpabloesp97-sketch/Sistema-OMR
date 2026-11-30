@@ -5,7 +5,7 @@
       "has": [
         {
           "type": "host",
-          "value": "sistema-omr\\.vercel\\.app"
+          "value": "sistema-omr.vercel.app"
         }
       ],
       "destination": "https://aulametrica.cl/:path*",
