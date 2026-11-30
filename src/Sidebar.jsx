@@ -11,6 +11,22 @@ const ETIQUETAS_ROL = {
   docente: 'Docente'
 };
 
+function IsotipoAulaMetrica({ size = 42 }) {
+  return (
+    <img
+      src="/logo-ticket.png"
+      alt="AulaMétrica"
+      style={{
+        width: `${size}px`,
+        height: `${size}px`,
+        objectFit: 'contain',
+        background: '#ffffff',
+        flexShrink: 0
+      }}
+    />
+  );
+}
+
 export default function Sidebar({
   vistaActiva,
   setVistaActiva,
@@ -107,26 +123,16 @@ export default function Sidebar({
         {!colapsado && (
           <div
             onClick={() => setVistaActiva('inicio')}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', overflow: 'hidden' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', overflow: 'hidden' }}
           >
-            <img
-              src="/logo-aulametrica.png"
-              alt="AulaMétrica"
-              style={{ width: '32px', height: '32px', objectFit: 'contain', borderRadius: '6px', flexShrink: 0 }}
-            />
+            <IsotipoAulaMetrica size={42} />
             <div style={{ overflow: 'hidden' }}>
-              <div style={{ fontWeight: '800', fontSize: '15px', color: '#0f172a', lineHeight: 1.1 }}>
+              <div style={{ fontWeight: '900', fontSize: '19px', color: '#143a82', lineHeight: 1.1, letterSpacing: '-0.02em' }}>
                 AulaMétrica
               </div>
               <div
-                title="De la hoja al análisis en segundos"
-                style={{ fontSize: '10.5px', fontWeight: '600', color: '#0ea5e9', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '2px' }}
-              >
-                De la hoja al análisis en segundos
-              </div>
-              <div
                 title={profesor?.establecimiento || 'Gestión Escolar'}
-                style={{ fontSize: '11px', fontWeight: '600', color: '#2563eb', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '1px' }}
+                style={{ fontSize: '11.5px', fontWeight: '600', color: '#2563eb', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '3px' }}
               >
                 {profesor?.establecimiento || 'Gestión Escolar'}
               </div>
