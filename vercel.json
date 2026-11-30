@@ -1,0 +1,15 @@
+{
+  "redirects": [
+    {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "sistema-omr\\.vercel\\.app"
+        }
+      ],
+      "destination": "https://aulametrica.cl/:path*",
+      "permanent": true
+    }
+  ]
+}
