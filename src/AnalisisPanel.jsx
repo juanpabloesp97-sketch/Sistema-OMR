@@ -47,7 +47,6 @@ export default function AnalisisPanel({
   // Secciones desplegables (todas cerradas por defecto)
   const [seccionesAbiertas, setSeccionesAbiertas] = useState({
     oa: false,
-    comparativoCursos: false,
     grupos: false,
     preguntas: false,
     nomina: false
@@ -394,73 +393,38 @@ export default function AnalisisPanel({
       { id: 'muy_bueno', label: 'Muy Bueno', rango: `${cortes.muyBueno}-100%`, color: '#10b981', bg: '#d1fae5', text: '#065f46' }
     ];
 
-    return definiciones.map((def) => ({
-      ...def,
-      estudiantes: resultados
+    return definiciones.map((def) => {
+      const estudiantesGrupo = resultados
         .filter((r) => clasificarDesempeno(r.porcentaje).id === def.id)
-        .sort((a, b) => a.nombre.localeCompare(b.nombre))
-    }));
-  }, [resultados, cortes]);
+        .sort((a, b) => a.nombre.localeCompare(b.nombre));
+
+      const porCurso = cursosUnicos.map((cObj) => {
+        const totalDelCurso = resultados.filter((r) => (r.curso || '').trim() === cObj.nombre).length;
+        const estDelCursoEnGrupo = estudiantesGrupo.filter((r) => (r.curso || '').trim() === cObj.nombre);
+        const pctCurso = totalDelCurso > 0 ? Math.round((estDelCursoEnGrupo.length / totalDelCurso) * 100) : 0;
+        return {
+          curso: cObj.nombre,
+          color: cObj.color,
+          cantidad: estDelCursoEnGrupo.length,
+          totalCurso: totalDelCurso,
+          pctCurso,
+          estudiantes: estDelCursoEnGrupo
+        };
+      });
+
+      return {
+        ...def,
+        estudiantes: estudiantesGrupo,
+        porCurso
+      };
+    });
+  }, [resultados, cortes, cursosUnicos]);
 
   const maxAlumnosGrupo = Math.max(1, ...gruposDesempeno.map((g) => g.estudiantes.length));
-
-  const comparativoCursosApilado = useMemo(() => {
-    const mapa = new Map();
-    resultados.forEach((r) => {
-      const nombreCurso = (r.curso || 'Sin Curso').trim();
-      if (!mapa.has(nombreCurso)) mapa.set(nombreCurso, []);
-      mapa.get(nombreCurso).push(r);
-    });
-
-    const filas = Array.from(mapa.entries())
-      .sort((a, b) => a[0].localeCompare(b[0], 'es', { numeric: true }))
-      .map(([nombreCurso, listaAl]) => {
-        const total = listaAl.length || 1;
-        const conteos = {
-          muy_insuficiente: 0,
-          insuficiente: 0,
-          aceptable: 0,
-          bueno: 0,
-          muy_bueno: 0
-        };
-        let sumaNotas = 0;
-        listaAl.forEach((al) => {
-          const cat = clasificarDesempeno(al.porcentaje).id;
-          conteos[cat]++;
-          sumaNotas += Number(al.nota || 1.0);
-        });
-        return {
-          curso: nombreCurso,
-          total: listaAl.length,
-          promedio: (sumaNotas / total).toFixed(1),
-          tramos: [
-            { id: 'muy_insuficiente', count: conteos.muy_insuficiente, pct: Math.round((conteos.muy_insuficiente / total) * 100), color: '#ef4444' },
-            { id: 'insuficiente', count: conteos.insuficiente, pct: Math.round((conteos.insuficiente / total) * 100), color: '#f97316' },
-            { id: 'aceptable', count: conteos.aceptable, pct: Math.round((conteos.aceptable / total) * 100), color: '#eab308' },
-            { id: 'bueno', count: conteos.bueno, pct: Math.round((conteos.bueno / total) * 100), color: '#3b82f6' },
-            { id: 'muy_bueno', count: conteos.muy_bueno, pct: Math.round((conteos.muy_bueno / total) * 100), color: '#10b981' }
-          ]
-        };
-      });
-
-    if (filas.length > 1) {
-      const total = resultados.length || 1;
-      filas.push({
-        curso: 'Consolidado Nivel',
-        esConsolidado: true,
-        total: resultados.length,
-        promedio: promedioNota,
-        tramos: gruposDesempeno.map((g) => ({
-          id: g.id,
-          count: g.estudiantes.length,
-          pct: Math.round((g.estudiantes.length / total) * 100),
-          color: g.color
-        }))
-      });
-    }
-
-    return filas;
-  }, [resultados, cortes, gruposDesempeno, promedioNota]);
+  const maxAlumnosGrupoPorCurso = Math.max(
+    1,
+    ...gruposDesempeno.flatMap((g) => g.porCurso.map((c) => c.cantidad))
+  );
 
   const { listaOAs, analisisPreguntas } = useMemo(() => {
     const mapaOA = {};
@@ -482,7 +446,6 @@ export default function AnalisisPanel({
       const omitidasList = [];
       const doblesList = [];
 
-      // Acumuladores por curso para barras múltiples
       const mapaCursoItem = {};
       cursosUnicos.forEach((cObj) => {
         mapaCursoItem[cObj.nombre] = { sumaPts: 0, totalAlumnosCurso: 0, aciertosCurso: 0 };
@@ -764,7 +727,7 @@ export default function AnalisisPanel({
     const aprobadosCount = notasArr.filter((n) => n >= notaAprob).length;
     const tasaAprobacion = totalAlumnos > 0 ? Math.round((aprobadosCount / totalAlumnos) * 100) : 0;
 
-    // ==================== PÁGINA 1: RESUMEN + GRÁFICO OAs + COMPARATIVO CURSOS ====================
+    // ==================== PÁGINA 1: RESUMEN + GRÁFICO OAs + GRUPOS DESEMPEÑO ====================
     let y = 12;
 
     doc.setFillColor(30, 58, 138);
@@ -870,78 +833,9 @@ export default function AnalisisPanel({
       yOaLey += 3.6;
     });
 
-    y += 89;
+    y += 90;
 
-    // GRÁFICO 2: COMPARATIVO DE CURSOS PARALELOS
-    if (comparativoCursosApilado.length > 1) {
-      const altoComp = 24 + comparativoCursosApilado.length * 8.5;
-      doc.setDrawColor(226, 232, 240);
-      doc.setFillColor(255, 255, 255);
-      doc.roundedRect(12, y, 192, altoComp, 3, 3, 'FD');
-
-      doc.setFont('helvetica', 'bold');
-      doc.setFontSize(9.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text('GRÁFICO 2: COMPARATIVO DE CURSOS (DISTRIBUCIÓN POR NIVEL DE LOGRO)', 16, y + 6.5);
-
-      let xLeg = 16;
-      const yLeg = y + 12.5;
-      gruposDesempeno.forEach((g) => {
-        const rgb = hexToRgb(g.color);
-        doc.setFillColor(...rgb);
-        doc.rect(xLeg, yLeg - 2.5, 3, 3, 'F');
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(6.5);
-        doc.setTextColor(51, 65, 85);
-        doc.text(g.label, xLeg + 4, yLeg);
-        xLeg += 36;
-      });
-
-      let yRowC = y + 17;
-      comparativoCursosApilado.forEach((fila) => {
-        if (fila.esConsolidado) {
-          doc.setFillColor(239, 246, 255);
-          doc.rect(14, yRowC - 1, 188, 7.5, 'F');
-        }
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.setTextColor(fila.esConsolidado ? 30 : 15, fila.esConsolidado ? 64 : 23, fila.esConsolidado ? 175 : 42);
-        doc.text(`${fila.curso} (${fila.total})`, 16, yRowC + 4);
-
-        const barStartX = 56;
-        const barTotalW = 122;
-        doc.setFillColor(241, 245, 249);
-        doc.rect(barStartX, yRowC, barTotalW, 5.5, 'F');
-
-        let xSeg = barStartX;
-        fila.tramos.forEach((t) => {
-          if (t.count > 0) {
-            const wSeg = (t.pct / 100) * barTotalW;
-            const rgb = hexToRgb(t.color);
-            doc.setFillColor(...rgb);
-            doc.rect(xSeg, yRowC, wSeg, 5.5, 'F');
-            if (t.pct >= 9) {
-              doc.setTextColor(255, 255, 255);
-              doc.setFontSize(6.2);
-              doc.text(`${t.pct}%`, xSeg + wSeg / 2, yRowC + 3.9, { align: 'center' });
-            }
-            xSeg += wSeg;
-          }
-        });
-
-        doc.setFont('helvetica', 'bold');
-        doc.setFontSize(7.5);
-        doc.setTextColor(51, 65, 85);
-        doc.text(`Prom: ${fila.promedio}`, 199, yRowC + 4, { align: 'right' });
-
-        yRowC += 8.2;
-      });
-    }
-
-    // ==================== PÁGINA 2: GRUPOS DE DESEMPEÑO + GRÁFICO POR PREGUNTA ====================
-    doc.addPage('letter', 'portrait');
-    y = 12;
-
+    // GRÁFICO 2: GRUPOS DE DESEMPEÑO
     doc.setDrawColor(226, 232, 240);
     doc.setFillColor(255, 255, 255);
     doc.roundedRect(12, y, 192, 82, 3, 3, 'FD');
@@ -949,7 +843,7 @@ export default function AnalisisPanel({
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('GRÁFICO 3: GRUPOS DE DESEMPEÑO DEL CURSO / NIVEL', 16, y + 6.5);
+    doc.text('GRÁFICO 2: GRUPOS DE DESEMPEÑO DEL CURSO / NIVEL', 16, y + 6.5);
 
     const chartGrpX = 18;
     const chartGrpY = y + 14;
@@ -990,7 +884,9 @@ export default function AnalisisPanel({
       doc.text(g.rango, xCenter, chartGrpY + chartGrpH + 8.5, { align: 'center' });
     });
 
-    y += 88;
+    // ==================== PÁGINA 2: GRÁFICO POR PREGUNTA ====================
+    doc.addPage('letter', 'portrait');
+    y = 12;
 
     const bloquesPreguntas = preguntasOrdenadas.length > 30
       ? [preguntasOrdenadas.slice(0, Math.ceil(preguntasOrdenadas.length / 2)), preguntasOrdenadas.slice(Math.ceil(preguntasOrdenadas.length / 2))]
@@ -1004,7 +900,7 @@ export default function AnalisisPanel({
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('GRÁFICO 4: PORCENTAJE DE LOGRO POR PREGUNTA', 16, y + 6.5);
+    doc.text('GRÁFICO 3: PORCENTAJE DE LOGRO POR PREGUNTA', 16, y + 6.5);
 
     let yBloqueP = y + 14;
     bloquesPreguntas.forEach((subLista) => {
@@ -1224,7 +1120,6 @@ export default function AnalisisPanel({
     gap: '12px'
   };
 
-  // Cálculo de ancho mínimo dinámico para el gráfico de barras por pregunta
   const anchoGrupoPregunta = mostrarBarrasMultiplesPorCurso
     ? Math.max(54, cursosUnicos.length * 22 + 16)
     : 32;
@@ -1509,98 +1404,7 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 2: COMPARATIVO DE CURSOS */}
-      {(esVistaNivelCompleto || comparativoCursosApilado.length > 1) && comparativoCursosApilado.length > 1 && (
-        <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-          <button
-            type="button"
-            onClick={() => toggleSeccion('comparativoCursos')}
-            style={estiloCabeceraDesplegable}
-          >
-            <div>
-              <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-                Comparativo de Cursos (Distribución por Nivel de Logro)
-              </h3>
-              <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
-                Comparación entre {cursosUnicos.length} cursos paralelos • Haz clic para {seccionesAbiertas.comparativoCursos ? 'contraer' : 'desplegar'}
-              </p>
-            </div>
-            <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
-              {seccionesAbiertas.comparativoCursos ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
-              {seccionesAbiertas.comparativoCursos ? 'Ocultar' : 'Desplegar'}
-            </span>
-          </button>
-
-          {seccionesAbiertas.comparativoCursos && (
-            <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11.5px', marginBottom: '14px' }}>
-                {gruposDesempeno.map((g) => (
-                  <span key={g.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: '600', color: '#334155' }}>
-                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: g.color }} />
-                    {g.label}
-                  </span>
-                ))}
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {comparativoCursosApilado.map((fila) => (
-                  <div
-                    key={fila.curso}
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: '170px 1fr 90px',
-                      alignItems: 'center',
-                      gap: '12px',
-                      padding: fila.esConsolidado ? '10px' : '4px 10px',
-                      borderRadius: '10px',
-                      background: fila.esConsolidado ? '#eff6ff' : 'transparent',
-                      border: fila.esConsolidado ? '1px solid #bfdbfe' : 'none'
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontWeight: '800', fontSize: '13.5px', color: fila.esConsolidado ? '#1e40af' : '#0f172a' }}>
-                        {fila.curso}
-                      </div>
-                      <div style={{ fontSize: '11.5px', color: '#64748b' }}>{fila.total} est.</div>
-                    </div>
-
-                    <div style={{ display: 'flex', width: '100%', height: '30px', borderRadius: '8px', overflow: 'hidden', background: '#f1f5f9' }}>
-                      {fila.tramos.map((t) =>
-                        t.count > 0 ? (
-                          <div
-                            key={t.id}
-                            style={{
-                              width: `${t.pct}%`,
-                              background: t.color,
-                              color: '#ffffff',
-                              fontSize: '11px',
-                              fontWeight: '800',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden'
-                            }}
-                            title={`${t.pct}% (${t.count} estudiantes)`}
-                          >
-                            {t.pct >= 11 ? `${t.pct}% (${t.count})` : t.pct >= 6 ? `${t.pct}%` : ''}
-                          </div>
-                        ) : null
-                      )}
-                    </div>
-
-                    <div style={{ textAlign: 'right', fontSize: '12.5px', fontWeight: '800', color: '#334155' }}>
-                      Prom: {fila.promedio}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* SECCIÓN DESPLEGABLE 3: GRUPOS DE DESEMPEÑO */}
+      {/* SECCIÓN DESPLEGABLE 2: GRUPOS DE DESEMPEÑO (BARRAS SIMPLES O MÚLTIPLES POR CURSO) */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1609,7 +1413,7 @@ export default function AnalisisPanel({
         >
           <div>
             <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-              Grupos de Desempeño
+              Grupos de Desempeño {mostrarBarrasMultiplesPorCurso ? '(Comparativo por Curso)' : ''}
             </h3>
             <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
               Distribución de estudiantes en 5 tramos • Haz clic para {seccionesAbiertas.grupos ? 'contraer' : 'desplegar'}
@@ -1624,9 +1428,23 @@ export default function AnalisisPanel({
         {seccionesAbiertas.grupos && (
           <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-              <p style={{ margin: 0, fontSize: '13px', color: '#2563eb', fontWeight: '600' }}>
-                Haz clic en una barra para ver la nómina de estudiantes del grupo
-              </p>
+              <div>
+                {mostrarBarrasMultiplesPorCurso ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>Cursos:</span>
+                    {cursosUnicos.map((cObj) => (
+                      <span key={cObj.nombre} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: '800', color: '#0f172a', background: '#f8fafc', padding: '4px 10px', borderRadius: '999px', border: '1px solid #cbd5e1' }}>
+                        <span style={{ width: '11px', height: '11px', borderRadius: '3px', background: cObj.color }} />
+                        {cObj.nombre}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '13px', color: '#2563eb', fontWeight: '600' }}>
+                    Haz clic en una barra para ver la nómina de estudiantes del grupo
+                  </p>
+                )}
+              </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11.5px' }}>
                 {gruposDesempeno.map((g) => (
@@ -1638,60 +1456,123 @@ export default function AnalisisPanel({
               </div>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '210px', padding: '24px 12px 0 12px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1' }}>
-              {gruposDesempeno.map((g) => {
-                const cant = g.estudiantes.length;
-                const pctGrupo = totalAlumnos > 0 ? Math.round((cant / totalAlumnos) * 100) : 0;
-                const alturaPx = Math.round((cant / maxAlumnosGrupo) * 155);
+            <div style={{ overflowX: 'auto', paddingBottom: '6px' }}>
+              <div style={{ minWidth: mostrarBarrasMultiplesPorCurso ? `${Math.max(640, cursosUnicos.length * 140)}px` : 'auto' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '220px', padding: '26px 12px 0 12px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1', gap: mostrarBarrasMultiplesPorCurso ? '14px' : '0' }}>
+                  {gruposDesempeno.map((g) => {
+                    if (mostrarBarrasMultiplesPorCurso) {
+                      return (
+                        <div
+                          key={g.id}
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            justifyContent: 'center',
+                            gap: '5px',
+                            borderRight: '1px dashed #e2e8f0',
+                            paddingRight: '8px'
+                          }}
+                        >
+                          {g.porCurso.map((cStat) => {
+                            const hBar = Math.round((cStat.cantidad / maxAlumnosGrupoPorCurso) * 155);
+                            return (
+                              <div
+                                key={cStat.curso}
+                                onClick={() =>
+                                  setModalGrupo({
+                                    ...g,
+                                    label: `${g.label} — ${cStat.curso}`,
+                                    estudiantes: cStat.estudiantes
+                                  })
+                                }
+                                style={{
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  alignItems: 'center',
+                                  flex: 1,
+                                  minWidth: '30px',
+                                  cursor: 'pointer'
+                                }}
+                                title={`${cStat.curso} en ${g.label}: ${cStat.cantidad} est. (${cStat.pctCurso}%)`}
+                              >
+                                <span style={{ fontSize: '10px', fontWeight: '800', color: '#0f172a', marginBottom: '4px', textAlign: 'center', lineHeight: 1.15 }}>
+                                  {cStat.cantidad}
+                                  <div style={{ fontSize: '9px', color: '#64748b' }}>({cStat.pctCurso}%)</div>
+                                </span>
+                                <div
+                                  style={{
+                                    width: '82%',
+                                    maxWidth: '30px',
+                                    height: `${Math.max(6, hBar)}px`,
+                                    background: cStat.color,
+                                    borderRadius: '5px 5px 0 0',
+                                    boxShadow: '0 2px 4px rgba(0,0,0,0.08)'
+                                  }}
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      );
+                    }
 
-                return (
-                  <div
-                    key={g.id}
-                    onClick={() => setModalGrupo(g)}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      width: '18%',
-                      cursor: 'pointer'
-                    }}
-                    title={`Clic para ver los ${cant} estudiantes en ${g.label}`}
-                  >
-                    <span style={{ fontSize: '12.5px', fontWeight: '800', color: '#0f172a', marginBottom: '6px', textAlign: 'center' }}>
-                      {cant} ({pctGrupo}%)
-                    </span>
-                    <div
-                      style={{
-                        width: '65%',
-                        maxWidth: '90px',
-                        height: `${Math.max(8, alturaPx)}px`,
-                        background: g.color,
-                        borderRadius: '8px 8px 0 0',
-                        boxShadow: '0 2px 4px rgba(0,0,0,0.08)'
-                      }}
-                    />
-                  </div>
-                );
-              })}
-            </div>
+                    const cant = g.estudiantes.length;
+                    const pctGrupo = totalAlumnos > 0 ? Math.round((cant / totalAlumnos) * 100) : 0;
+                    const alturaPx = Math.round((cant / maxAlumnosGrupo) * 155);
 
-            <div style={{ display: 'flex', justifyContent: 'space-around', padding: '10px 12px 0 12px' }}>
-              {gruposDesempeno.map((g) => (
-                <div
-                  key={g.id}
-                  onClick={() => setModalGrupo(g)}
-                  style={{ width: '18%', textAlign: 'center', cursor: 'pointer' }}
-                >
-                  <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#1e293b' }}>{g.label}</div>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>{g.rango}</div>
+                    return (
+                      <div
+                        key={g.id}
+                        onClick={() => setModalGrupo(g)}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          width: '18%',
+                          cursor: 'pointer'
+                        }}
+                        title={`Clic para ver los ${cant} estudiantes en ${g.label}`}
+                      >
+                        <span style={{ fontSize: '12.5px', fontWeight: '800', color: '#0f172a', marginBottom: '6px', textAlign: 'center' }}>
+                          {cant} ({pctGrupo}%)
+                        </span>
+                        <div
+                          style={{
+                            width: '65%',
+                            maxWidth: '90px',
+                            height: `${Math.max(8, alturaPx)}px`,
+                            background: g.color,
+                            borderRadius: '8px 8px 0 0',
+                            boxShadow: '0 2px 4px rgba(0,0,0,0.08)'
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
+
+                <div style={{ display: 'flex', justifyContent: 'space-around', padding: '10px 12px 0 12px', gap: mostrarBarrasMultiplesPorCurso ? '14px' : '0' }}>
+                  {gruposDesempeno.map((g) => (
+                    <div
+                      key={g.id}
+                      onClick={() => setModalGrupo(g)}
+                      style={{ flex: 1, textAlign: 'center', cursor: 'pointer' }}
+                    >
+                      <div style={{ fontSize: '12.5px', fontWeight: '800', color: '#1e293b' }}>{g.label}</div>
+                      <div style={{ fontSize: '11px', color: '#64748b' }}>
+                        {g.rango} {mostrarBarrasMultiplesPorCurso ? `• Total: ${g.estudiantes.length}` : ''}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 4: GRÁFICO DE LOGRO POR PREGUNTA (BARRA SIMPLE O MÚLTIPLE POR CURSO) */}
+      {/* SECCIÓN DESPLEGABLE 3: GRÁFICO DE LOGRO POR PREGUNTA (BARRA SIMPLE O MÚLTIPLE POR CURSO) */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1906,7 +1787,7 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 5: NÓMINA DE RESULTADOS INDIVIDUALES */}
+      {/* SECCIÓN DESPLEGABLE 4: NÓMINA DE RESULTADOS INDIVIDUALES */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
