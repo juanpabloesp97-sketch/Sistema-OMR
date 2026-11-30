@@ -53,6 +53,7 @@ export default function GestionUsuarios({
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [verPasswordForm, setVerPasswordForm] = useState(false);
   const [asignaturasSeleccionadasForm, setAsignaturasSeleccionadasForm] = useState(['Matemática']);
   const [cursosSeleccionadosForm, setCursosSeleccionadosForm] = useState([]);
   const [desplegableAsigFormAbierto, setDesplegableAsigFormAbierto] = useState(false);
@@ -66,9 +67,25 @@ export default function GestionUsuarios({
   const [clavesVisibles, setClavesVisibles] = useState({});
   const [editandoClaveUserId, setEditandoClaveUserId] = useState(null);
   const [nuevaClaveUsuario, setNuevaClaveUsuario] = useState('');
+  const [verNuevaClaveUsuario, setVerNuevaClaveUsuario] = useState(false);
   const [guardandoClaveUserId, setGuardandoClaveUserId] = useState(null);
   const [enviandoResetUserId, setEnviandoResetUserId] = useState(null);
   const [eliminandoUserId, setEliminandoUserId] = useState(null);
+
+  const estiloBotonOjo = {
+    position: 'absolute',
+    right: '8px',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    background: 'transparent',
+    border: 'none',
+    padding: '4px',
+    color: '#64748b',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  };
 
   useEffect(() => {
     setColegioGestionId(perfilActual?.colegio_id || 'default');
@@ -413,6 +430,7 @@ export default function GestionUsuarios({
       setNombre('');
       setEmail('');
       setPassword('');
+      setVerPasswordForm(false);
       setAsignaturasSeleccionadasForm(['Matemática']);
       setCursosSeleccionadosForm([]);
       setDesplegableAsigFormAbierto(false);
@@ -504,6 +522,7 @@ export default function GestionUsuarios({
       alert(`Contraseña actualizada correctamente para ${u.nombre}.`);
       setEditandoClaveUserId(null);
       setNuevaClaveUsuario('');
+      setVerNuevaClaveUsuario(false);
       setClavesVisibles((prev) => ({ ...prev, [u.id]: true }));
       await cargarTodo(colegioGestionId);
     } catch (err) {
@@ -963,7 +982,26 @@ export default function GestionUsuarios({
 
           <div>
             <label style={{ display: 'block', fontSize: '12.5px', fontWeight: '700', marginBottom: '5px' }}>Contraseña Inicial</label>
-            <input type="text" required disabled={cupoLleno} minLength={6} placeholder="Escribe una clave (mín. 6)" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: '100%', padding: '9px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }} />
+            <div style={{ position: 'relative' }}>
+              <input
+                type={verPasswordForm ? 'text' : 'password'}
+                required
+                disabled={cupoLleno}
+                minLength={6}
+                placeholder="Escribe una clave (mín. 6)"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={{ width: '100%', padding: '9px 36px 9px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+              />
+              <button
+                type="button"
+                onClick={() => setVerPasswordForm((prev) => !prev)}
+                title={verPasswordForm ? 'Ocultar contraseña' : 'Ver contraseña'}
+                style={estiloBotonOjo}
+              >
+                {verPasswordForm ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </div>
 
           <div>
@@ -1357,9 +1395,11 @@ export default function GestionUsuarios({
                           if (estaEditandoClave) {
                             setEditandoClaveUserId(null);
                             setNuevaClaveUsuario('');
+                            setVerNuevaClaveUsuario(false);
                           } else {
                             setEditandoClaveUserId(u.id);
                             setNuevaClaveUsuario('');
+                            setVerNuevaClaveUsuario(false);
                           }
                         }}
                         style={{
@@ -1406,21 +1446,31 @@ export default function GestionUsuarios({
 
                   {estaEditandoClave && (
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', paddingTop: '6px', borderTop: '1px dashed #cbd5e1' }}>
-                      <input
-                        type="text"
-                        minLength={6}
-                        value={nuevaClaveUsuario}
-                        onChange={(e) => setNuevaClaveUsuario(e.target.value)}
-                        placeholder="Escribe nueva contraseña (mín. 6 caracteres)"
-                        style={{
-                          flex: 1,
-                          minWidth: '210px',
-                          padding: '6px 10px',
-                          borderRadius: '6px',
-                          border: '1px solid #93c5fd',
-                          fontSize: '13px'
-                        }}
-                      />
+                      <div style={{ position: 'relative', flex: 1, minWidth: '210px' }}>
+                        <input
+                          type={verNuevaClaveUsuario ? 'text' : 'password'}
+                          minLength={6}
+                          value={nuevaClaveUsuario}
+                          onChange={(e) => setNuevaClaveUsuario(e.target.value)}
+                          placeholder="Escribe nueva contraseña (mín. 6 caracteres)"
+                          style={{
+                            width: '100%',
+                            padding: '6px 34px 6px 10px',
+                            borderRadius: '6px',
+                            border: '1px solid #93c5fd',
+                            fontSize: '13px',
+                            boxSizing: 'border-box'
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setVerNuevaClaveUsuario((prev) => !prev)}
+                          title={verNuevaClaveUsuario ? 'Ocultar contraseña' : 'Ver contraseña'}
+                          style={estiloBotonOjo}
+                        >
+                          {verNuevaClaveUsuario ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
                       <button
                         type="button"
                         disabled={guardandoClaveUserId === u.id}

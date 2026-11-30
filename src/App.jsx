@@ -5,7 +5,7 @@ import {
   FileDown, User, CheckCircle2, Camera, CheckSquare, Square,
   Cloud, BarChart3, Printer, Clock, AlertCircle, Save, Trash2, UserPlus,
   UserX, UserCheck, Share2, GraduationCap, Users, FolderOpen, ArrowLeft,
-  FilePlus2, Filter, Eye, Upload, ShieldAlert, RefreshCw, Search, ArrowRight, X,
+  FilePlus2, Filter, Eye, EyeOff, Upload, ShieldAlert, RefreshCw, Search, ArrowRight, X,
   ChevronUp, ChevronDown, Image as ImageIcon, Copy
 } from 'lucide-react';
 import Sidebar from './Sidebar';
@@ -63,17 +63,23 @@ function BarraProgresoAzul({ visible, titulo = 'Cargando...', porcentaje = 0, de
   return (
     <div
       style={{
+        position: 'fixed',
+        bottom: '16px',
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: 'min(640px, calc(100vw - 32px))',
+        zIndex: 1300,
         background: '#ffffff',
-        border: '1px solid #93c5fd',
+        border: '2px solid #1e3a8a',
         borderRadius: '12px',
-        padding: '14px 18px',
-        boxShadow: '0 4px 12px rgba(30, 58, 138, 0.08)',
+        padding: '12px 18px',
+        boxShadow: '0 14px 32px rgba(15, 23, 42, 0.25)',
         display: 'flex',
         flexDirection: 'column',
-        gap: '8px'
+        gap: '7px'
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13.5px', fontWeight: '700', color: '#1e3a8a' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13.5px', fontWeight: '800', color: '#1e3a8a' }}>
         <span>{titulo}</span>
         <span>{pct}%</span>
       </div>
@@ -91,7 +97,7 @@ function BarraProgresoAzul({ visible, titulo = 'Cargando...', porcentaje = 0, de
       </div>
 
       {detalle && (
-        <div style={{ fontSize: '12px', color: '#475569' }}>
+        <div style={{ fontSize: '12px', color: '#475569', fontWeight: '500' }}>
           {detalle}
         </div>
       )}
@@ -103,9 +109,12 @@ export default function App() {
   const [sesion, setSesion] = useState(null);
   const [modoRecuperacionClave, setModoRecuperacionClave] = useState(false);
   const [nuevaClave, setNuevaClave] = useState('');
+  const [verNuevaClave, setVerNuevaClave] = useState(false);
   const [confirmarClave, setConfirmarClave] = useState('');
+  const [verConfirmarClave, setVerConfirmarClave] = useState(false);
   const [guardandoClave, setGuardandoClave] = useState(false);
   const [cargandoSesion, setCargandoSesion] = useState(true);
+  const [soporteAbierto, setSoporteAbierto] = useState(false);
   const usuarioCargadoIdRef = useRef(null);
   const ignorarPushHistoryRef = useRef(false);
   const ultimoHashHistoryRef = useRef('');
@@ -210,6 +219,21 @@ export default function App() {
     setBarraTitulo(titulo);
     setBarraPct(porcentaje);
     setBarraDetalle(detalle);
+  };
+
+  const estiloBotonOjo = {
+    position: 'absolute',
+    right: '10px',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    background: 'transparent',
+    border: 'none',
+    padding: '4px',
+    color: '#64748b',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
   };
 
   const cargarDatosColegioNube = async (colegioId = 'default') => {
@@ -2687,28 +2711,48 @@ export default function App() {
 
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '6px' }}>Nueva contraseña (mínimo 6 caracteres)</label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={nuevaClave}
-              onChange={(e) => setNuevaClave(e.target.value)}
-              placeholder="••••••••"
-              style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                type={verNuevaClave ? 'text' : 'password'}
+                required
+                minLength={6}
+                value={nuevaClave}
+                onChange={(e) => setNuevaClave(e.target.value)}
+                placeholder="••••••••"
+                style={{ width: '100%', padding: '10px 38px 10px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+              />
+              <button
+                type="button"
+                onClick={() => setVerNuevaClave((prev) => !prev)}
+                title={verNuevaClave ? 'Ocultar contraseña' : 'Ver contraseña'}
+                style={estiloBotonOjo}
+              >
+                {verNuevaClave ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
           </div>
 
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '6px' }}>Confirmar nueva contraseña</label>
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={confirmarClave}
-              onChange={(e) => setConfirmarClave(e.target.value)}
-              placeholder="••••••••"
-              style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-            />
+            <div style={{ position: 'relative' }}>
+              <input
+                type={verConfirmarClave ? 'text' : 'password'}
+                required
+                minLength={6}
+                value={confirmarClave}
+                onChange={(e) => setConfirmarClave(e.target.value)}
+                placeholder="••••••••"
+                style={{ width: '100%', padding: '10px 38px 10px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+              />
+              <button
+                type="button"
+                onClick={() => setVerConfirmarClave((prev) => !prev)}
+                title={verConfirmarClave ? 'Ocultar contraseña' : 'Ver contraseña'}
+                style={estiloBotonOjo}
+              >
+                {verConfirmarClave ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </div>
           </div>
 
           <button
@@ -2911,6 +2955,7 @@ export default function App() {
           setModoResultadosNivel(false);
         }}
         onAbrirEvaluacion={(ev, cId) => abrirEvaluacion(ev, cId, cId ? 'curso' : 'nivel')}
+        onAbrirSoporte={() => setSoporteAbierto((prev) => !prev)}
         profesor={profesor}
         permisos={permisosActivos}
         onCerrarSesion={cerrarSesion}
@@ -2920,13 +2965,6 @@ export default function App() {
       />
 
       <main style={{ flex: 1, padding: '24px', maxWidth: '1100px', margin: '0 auto', boxSizing: 'border-box', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <BarraProgresoAzul
-          visible={barraVisible}
-          titulo={barraTitulo}
-          porcentaje={barraPct}
-          detalle={barraDetalle}
-        />
-
         {vistaActiva === 'inicio' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             <div
@@ -3537,25 +3575,45 @@ export default function App() {
               <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>Cambiar Contraseña</h3>
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '6px' }}>Nueva contraseña</label>
-                <input
-                  type="password"
-                  minLength={6}
-                  value={nuevaClave}
-                  onChange={(e) => setNuevaClave(e.target.value)}
-                  placeholder="Mínimo 6 caracteres"
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-                />
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={verNuevaClave ? 'text' : 'password'}
+                    minLength={6}
+                    value={nuevaClave}
+                    onChange={(e) => setNuevaClave(e.target.value)}
+                    placeholder="Mínimo 6 caracteres"
+                    style={{ width: '100%', padding: '10px 38px 10px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setVerNuevaClave((prev) => !prev)}
+                    title={verNuevaClave ? 'Ocultar contraseña' : 'Ver contraseña'}
+                    style={estiloBotonOjo}
+                  >
+                    {verNuevaClave ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
               </div>
               <div>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', marginBottom: '6px' }}>Confirmar nueva contraseña</label>
-                <input
-                  type="password"
-                  minLength={6}
-                  value={confirmarClave}
-                  onChange={(e) => setConfirmarClave(e.target.value)}
-                  placeholder="Repite la nueva contraseña"
-                  style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
-                />
+                <div style={{ position: 'relative' }}>
+                  <input
+                    type={verConfirmarClave ? 'text' : 'password'}
+                    minLength={6}
+                    value={confirmarClave}
+                    onChange={(e) => setConfirmarClave(e.target.value)}
+                    placeholder="Repite la nueva contraseña"
+                    style={{ width: '100%', padding: '10px 38px 10px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setVerConfirmarClave((prev) => !prev)}
+                    title={verConfirmarClave ? 'Ocultar contraseña' : 'Ver contraseña'}
+                    style={estiloBotonOjo}
+                  >
+                    {verConfirmarClave ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
+                </div>
               </div>
               <button
                 type="submit"
@@ -4295,24 +4353,24 @@ export default function App() {
                 <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
                   <button
                     type="button"
-                    onClick={() => setCamaraAbierta(true)}
-                    disabled={procesando}
+                    disabled={true}
+                    title="Estamos preparando el nuevo motor de escaneo móvil"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '9px',
-                      background: procesando ? '#94a3b8' : '#16a34a',
-                      color: '#ffffff',
-                      border: 'none',
+                      background: '#e2e8f0',
+                      color: '#64748b',
+                      border: '1px solid #cbd5e1',
                       padding: '12px 18px',
                       borderRadius: '10px',
-                      cursor: procesando ? 'wait' : 'pointer',
+                      cursor: 'not-allowed',
                       fontWeight: '700',
                       fontSize: '14.5px'
                     }}
                   >
                     <Camera size={19} />
-                    Escanear con Cámara (Celular)
+                    Escanear con Cámara (Celular) — Próximamente
                   </button>
 
                   <label
@@ -5029,8 +5087,21 @@ export default function App() {
             </div>
           </div>
         )}
-        <CentroAyudaSoporte profesor={profesor} colegioActual={colegioActual} />
       </main>
+
+      <BarraProgresoAzul
+        visible={barraVisible}
+        titulo={barraTitulo}
+        porcentaje={barraPct}
+        detalle={barraDetalle}
+      />
+
+      <CentroAyudaSoporte
+        profesor={profesor}
+        colegioActual={colegioActual}
+        abierto={soporteAbierto}
+        onCerrar={() => setSoporteAbierto(false)}
+      />
     </div>
   );
 }

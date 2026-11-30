@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
   Home, User, GraduationCap, FilePlus2,
-  ChevronDown, ChevronRight, Menu, X, Users, LogOut, Calendar
+  ChevronDown, ChevronRight, Menu, X, Users, LogOut, Calendar, HelpCircle
 } from 'lucide-react';
 
 const ETIQUETAS_ROL = {
@@ -22,6 +22,7 @@ export default function Sidebar({
   cursoActivoId,
   setCursoActivoId,
   onAbrirEvaluacion,
+  onAbrirSoporte,
   profesor,
   permisos = {},
   onCerrarSesion,
@@ -77,14 +78,18 @@ export default function Sidebar({
     <aside
       style={{
         width: colapsado ? '68px' : '270px',
-        minHeight: '100vh',
+        height: '100vh',
+        position: 'sticky',
+        top: 0,
+        alignSelf: 'flex-start',
         background: '#ffffff',
         borderRight: '1px solid #e2e8f0',
         display: 'flex',
         flexDirection: 'column',
         transition: 'width 0.2s ease',
         flexShrink: 0,
-        userSelect: 'none'
+        userSelect: 'none',
+        zIndex: 30
       }}
     >
       {/* Cabecera */}
@@ -95,7 +100,8 @@ export default function Sidebar({
           display: 'flex',
           alignItems: 'center',
           justifyContent: colapsado ? 'center' : 'space-between',
-          gap: '8px'
+          gap: '8px',
+          flexShrink: 0
         }}
       >
         {!colapsado && (
@@ -156,7 +162,8 @@ export default function Sidebar({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '8px'
+            gap: '8px',
+            flexShrink: 0
           }}
         >
           <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '800', color: '#1e3a8a' }}>
@@ -265,7 +272,7 @@ export default function Sidebar({
                     color: '#475569'
                   }}
                 >
-                  <span>⚙️ Configurar Cursos y Año</span>
+                  <span>Configurar Cursos y Año</span>
                 </button>
               )}
 
@@ -406,7 +413,7 @@ export default function Sidebar({
                                         }}
                                         title={ev.titulo}
                                       >
-- {ev.titulo}
+                                        - {ev.titulo}
                                       </button>
                                     ))}
                                   </div>
@@ -445,10 +452,20 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* Pie de barra lateral */}
-      {!colapsado && (
-        <div style={{ padding: '12px 14px', borderTop: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+      {/* Pie de barra lateral fijo */}
+      <div
+        style={{
+          padding: colapsado ? '10px 8px' : '12px 14px',
+          borderTop: '1px solid #e2e8f0',
+          background: '#f8fafc',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+          flexShrink: 0
+        }}
+      >
+        {!colapsado && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '2px' }}>
             <div
               style={{
                 width: '34px',
@@ -475,29 +492,56 @@ export default function Sidebar({
               </div>
             </div>
           </div>
+        )}
 
-          <button
-            onClick={onCerrarSesion}
-            style={{
-              width: '100%',
-              background: '#ffffff',
-              border: '1px solid #cbd5e1',
-              borderRadius: '7px',
-              padding: '7px 10px',
-              fontSize: '12.5px',
-              fontWeight: '600',
-              color: '#475569',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px'
-            }}
-          >
-            <LogOut size={14} /> Cerrar Sesión
-          </button>
-        </div>
-      )}
+        {/* Botón Ayuda / Soporte fijo arriba de Cerrar Sesión */}
+        <button
+          onClick={() => onAbrirSoporte && onAbrirSoporte()}
+          title="Ayuda / Soporte"
+          style={{
+            width: '100%',
+            background: '#1e3a8a',
+            border: 'none',
+            borderRadius: '8px',
+            padding: colapsado ? '8px' : '8px 10px',
+            fontSize: '12.5px',
+            fontWeight: '700',
+            color: '#ffffff',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          <HelpCircle size={15} />
+          {!colapsado && <span>Ayuda / Soporte</span>}
+        </button>
+
+        {/* Botón Cerrar Sesión */}
+        <button
+          onClick={onCerrarSesion}
+          title="Cerrar Sesión"
+          style={{
+            width: '100%',
+            background: '#ffffff',
+            border: '1px solid #cbd5e1',
+            borderRadius: '7px',
+            padding: colapsado ? '8px' : '7px 10px',
+            fontSize: '12.5px',
+            fontWeight: '600',
+            color: '#475569',
+            cursor: 'pointer',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '6px'
+          }}
+        >
+          <LogOut size={14} />
+          {!colapsado && <span>Cerrar Sesión</span>}
+        </button>
+      </div>
     </aside>
   );
 }

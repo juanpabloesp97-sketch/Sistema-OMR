@@ -1,13 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { Lock, Mail, LogIn, AlertCircle, KeyRound, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { Lock, Mail, LogIn, AlertCircle, KeyRound, CheckCircle2, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
 export default function Login() {
   const [modo, setModo] = useState('login'); // 'login' | 'recuperar' | 'nueva_clave'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [verPassword, setVerPassword] = useState(false);
   const [nuevaPassword, setNuevaPassword] = useState('');
+  const [verNuevaPassword, setVerNuevaPassword] = useState(false);
   const [confirmarPassword, setConfirmarPassword] = useState('');
+  const [verConfirmarPassword, setVerConfirmarPassword] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [okMsg, setOkMsg] = useState('');
@@ -95,6 +98,21 @@ export default function Login() {
     } finally {
       setCargando(false);
     }
+  };
+
+  const estiloBotonOjo = {
+    position: 'absolute',
+    right: '10px',
+    top: '50%',
+    transform: 'translateY(-50%)',
+    background: 'transparent',
+    border: 'none',
+    padding: '4px',
+    color: '#64748b',
+    cursor: 'pointer',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
   };
 
   return (
@@ -220,13 +238,21 @@ export default function Login() {
               <div style={{ position: 'relative' }}>
                 <Lock size={16} color="#94a3b8" style={{ position: 'absolute', left: '12px', top: '12px' }} />
                 <input
-                  type="password"
+                  type={verPassword ? 'text' : 'password'}
                   required
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  style={{ width: '100%', padding: '10px 12px 10px 36px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
+                  style={{ width: '100%', padding: '10px 38px 10px 36px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
                 />
+                <button
+                  type="button"
+                  onClick={() => setVerPassword((prev) => !prev)}
+                  title={verPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                  style={estiloBotonOjo}
+                >
+                  {verPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
               </div>
             </div>
 
@@ -327,30 +353,50 @@ export default function Login() {
               <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
                 Nueva Contraseña (mínimo 6 caracteres)
               </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="••••••••"
-                value={nuevaPassword}
-                onChange={(e) => setNuevaPassword(e.target.value)}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={verNuevaPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  placeholder="••••••••"
+                  value={nuevaPassword}
+                  onChange={(e) => setNuevaPassword(e.target.value)}
+                  style={{ width: '100%', padding: '10px 38px 10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setVerNuevaPassword((prev) => !prev)}
+                  title={verNuevaPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                  style={estiloBotonOjo}
+                >
+                  {verNuevaPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
 
             <div>
               <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
                 Confirmar Nueva Contraseña
               </label>
-              <input
-                type="password"
-                required
-                minLength={6}
-                placeholder="••••••••"
-                value={confirmarPassword}
-                onChange={(e) => setConfirmarPassword(e.target.value)}
-                style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
-              />
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={verConfirmarPassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  placeholder="••••••••"
+                  value={confirmarPassword}
+                  onChange={(e) => setConfirmarPassword(e.target.value)}
+                  style={{ width: '100%', padding: '10px 38px 10px 12px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', boxSizing: 'border-box' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setVerConfirmarPassword((prev) => !prev)}
+                  title={verConfirmarPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                  style={estiloBotonOjo}
+                >
+                  {verConfirmarPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
             </div>
 
             <button

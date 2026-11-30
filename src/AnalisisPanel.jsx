@@ -5,9 +5,20 @@ import {
   BarChart3, Download, ArrowUpDown, ArrowUp, ArrowDown, X, FileText,
   CheckCircle2, XCircle, MinusCircle, SlidersHorizontal, ExternalLink,
   Search, Eye, Save, ZoomIn, Table, AlertTriangle, ArrowRight, Check,
-  Sparkles, FileCheck2
+  Sparkles, FileCheck2, ChevronDown, ChevronRight
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
+
+const PALETA_CURSOS = [
+  '#2563eb', // Azul
+  '#10b981', // Verde
+  '#f59e0b', // Ámbar
+  '#8b5cf6', // Violeta
+  '#ec4899', // Fucsia
+  '#06b6d4', // Cian
+  '#f97316', // Naranja
+  '#14b8a6'  // Turquesa
+];
 
 function hexToRgb(hex) {
   const clean = String(hex || '#2563eb').replace('#', '');
@@ -32,6 +43,22 @@ export default function AnalisisPanel({
     insuficiente: 30
   });
   const [mostrarConfigCortes, setMostrarConfigCortes] = useState(false);
+
+  // Secciones desplegables (todas cerradas por defecto)
+  const [seccionesAbiertas, setSeccionesAbiertas] = useState({
+    oa: false,
+    comparativoCursos: false,
+    grupos: false,
+    preguntas: false,
+    nomina: false
+  });
+
+  const toggleSeccion = (clave) => {
+    setSeccionesAbiertas((prev) => ({
+      ...prev,
+      [clave]: !prev[clave]
+    }));
+  };
 
   const [imagenesBajoDemanda, setImagenesBajoDemanda] = useState({});
   const [cargandoImagenModal, setCargandoImagenModal] = useState(false);
@@ -341,6 +368,23 @@ export default function AnalisisPanel({
     ? Math.round(resultados.reduce((acc, r) => acc + Number(r.porcentaje || 0), 0) / totalAlumnos)
     : 0;
 
+  // Lista ordenada de cursos presentes en los resultados
+  const cursosUnicos = useMemo(() => {
+    const setCursos = new Set();
+    resultados.forEach((r) => {
+      const c = (r.curso || '').trim();
+      if (c) setCursos.add(c);
+    });
+    return Array.from(setCursos)
+      .sort((a, b) => a.localeCompare(b, 'es', { numeric: true }))
+      .map((nombre, idx) => ({
+        nombre,
+        color: PALETA_CURSOS[idx % PALETA_CURSOS.length]
+      }));
+  }, [resultados]);
+
+  const mostrarBarrasMultiplesPorCurso = esVistaNivelCompleto && cursosUnicos.length > 1;
+
   const gruposDesempeno = useMemo(() => {
     const definiciones = [
       { id: 'muy_insuficiente', label: 'Muy Insuficiente', rango: `0-${cortes.insuficiente - 1}%`, color: '#ef4444', bg: '#fee2e2', text: '#991b1b' },
@@ -438,12 +482,30 @@ export default function AnalisisPanel({
       const omitidasList = [];
       const doblesList = [];
 
+      // Acumuladores por curso para barras múltiples
+      const mapaCursoItem = {};
+      cursosUnicos.forEach((cObj) => {
+        mapaCursoItem[cObj.nombre] = { sumaPts: 0, totalAlumnosCurso: 0, aciertosCurso: 0 };
+      });
+
       resultados.forEach((r) => {
         const resp = (r.respuestas && r.respuestas[p]) || '';
+        const cursoAl = (r.curso || '').trim();
+        if (cursoAl && mapaCursoItem[cursoAl]) {
+          mapaCursoItem[cursoAl].totalAlumnosCurso += 1;
+        }
+
         if (tipoItem === 'completacion' || tipoItem === 'desarrollo') {
           const ptsAl = obtenerPuntosObtenidosEnPregunta(p, r.respuestas || {});
           sumaPtsObtenidosItem += ptsAl;
           if (ptsAl >= puntajeItem && puntajeItem > 0) aciertos++;
+
+          if (cursoAl && mapaCursoItem[cursoAl]) {
+            mapaCursoItem[cursoAl].sumaPts += ptsAl;
+            if (ptsAl >= puntajeItem && puntajeItem > 0) {
+              mapaCursoItem[cursoAl].aciertosCurso += 1;
+            }
+          }
         } else {
           if (!resp) {
             omitidasList.push(r);
@@ -454,6 +516,10 @@ export default function AnalisisPanel({
             if (!esAnulada && clavesCorrectas.includes(resp)) {
               aciertos++;
               sumaPtsObtenidosItem += puntajeItem;
+              if (cursoAl && mapaCursoItem[cursoAl]) {
+                mapaCursoItem[cursoAl].sumaPts += puntajeItem;
+                mapaCursoItem[cursoAl].aciertosCurso += 1;
+              }
             }
           }
         }
@@ -465,6 +531,20 @@ export default function AnalisisPanel({
       const colorInfo = esAnulada
         ? { id: 'anulada', label: 'Anulada', rango: '0 pts', color: '#94a3b8', bg: '#f1f5f9', text: '#475569' }
         : clasificarDesempeno(pctLogro);
+
+      const porCurso = cursosUnicos.map((cObj) => {
+        const statsC = mapaCursoItem[cObj.nombre] || { sumaPts: 0, totalAlumnosCurso: 0, aciertosCurso: 0 };
+        const pctC = !esAnulada && statsC.totalAlumnosCurso > 0 && puntajeItem > 0
+          ? Math.round((statsC.sumaPts / (statsC.totalAlumnosCurso * puntajeItem)) * 100)
+          : 0;
+        return {
+          curso: cObj.nombre,
+          color: cObj.color,
+          pctLogro: pctC,
+          aciertos: statsC.aciertosCurso,
+          total: statsC.totalAlumnosCurso
+        };
+      });
 
       const claveTexto = tipoItem === 'completacion'
         ? (itemPauta?.respuestaExacta || '-')
@@ -485,7 +565,8 @@ export default function AnalisisPanel({
         colorInfo,
         porOpcion,
         omitidasList,
-        doblesList
+        doblesList,
+        porCurso
       });
 
       if (!mapaOA[oaNombre]) {
@@ -515,7 +596,7 @@ export default function AnalisisPanel({
     }));
 
     return { listaOAs: oasCalculados, analisisPreguntas: preguntasArr };
-  }, [resultados, numPreguntas, pauta, opciones, totalAlumnos, cortes]);
+  }, [resultados, numPreguntas, pauta, opciones, totalAlumnos, cortes, cursosUnicos]);
 
   const preguntasOrdenadas = useMemo(() => {
     const copia = [...analisisPreguntas];
@@ -651,9 +732,14 @@ export default function AnalisisPanel({
         Tipo: it.tipo,
         'Clave / Pauta': it.anulada ? 'ANULADA' : it.claveTexto,
         OA: it.oa,
-        '% Logro': it.anulada ? 'ANULADA' : it.pctLogro,
+        '% Logro General': it.anulada ? 'ANULADA' : it.pctLogro,
         Aciertos: it.aciertos
       };
+      if (mostrarBarrasMultiplesPorCurso) {
+        it.porCurso.forEach((cStat) => {
+          fila[`% Logro ${cStat.curso}`] = it.anulada ? 'ANULADA' : cStat.pctLogro;
+        });
+      }
       opciones.forEach((op) => {
         fila[`Alt ${op}`] = it.tipo === 'alternativa' ? (it.porOpcion[op]?.length || 0) : '-';
       });
@@ -681,7 +767,6 @@ export default function AnalisisPanel({
     // ==================== PÁGINA 1: RESUMEN + GRÁFICO OAs + COMPARATIVO CURSOS ====================
     let y = 12;
 
-    // Cabecera
     doc.setFillColor(30, 58, 138);
     doc.roundedRect(12, y, 192, 23, 3, 3, 'F');
     doc.setTextColor(255, 255, 255);
@@ -704,7 +789,6 @@ export default function AnalisisPanel({
 
     y += 28;
 
-    // Tarjetas KPI a color (Rindieron / Promedio / % Logro / Aprobación)
     const kpis = [
       { label: 'RINDIERON', val: `${totalAlumnos}`, color: [15, 23, 42] },
       { label: 'PROMEDIO DE NOTAS', val: `${promedioNota}`, color: Number(promedioNota) >= notaAprob ? [22, 163, 74] : [220, 38, 38] },
@@ -775,7 +859,6 @@ export default function AnalisisPanel({
       doc.text(oaLbl, xCenter, chartOaY + chartOaH + 4.5, { align: 'center' });
     });
 
-    // Leyenda compacta de ítems por OA debajo del gráfico
     let yOaLey = chartOaY + chartOaH + 9;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(6.8);
@@ -789,7 +872,7 @@ export default function AnalisisPanel({
 
     y += 89;
 
-    // GRÁFICO 2: COMPARATIVO DE CURSOS PARALELOS (BARRAS APILADAS HORIZONTALES)
+    // GRÁFICO 2: COMPARATIVO DE CURSOS PARALELOS
     if (comparativoCursosApilado.length > 1) {
       const altoComp = 24 + comparativoCursosApilado.length * 8.5;
       doc.setDrawColor(226, 232, 240);
@@ -801,7 +884,6 @@ export default function AnalisisPanel({
       doc.setTextColor(15, 23, 42);
       doc.text('GRÁFICO 2: COMPARATIVO DE CURSOS (DISTRIBUCIÓN POR NIVEL DE LOGRO)', 16, y + 6.5);
 
-      // Leyenda de los 5 colores
       let xLeg = 16;
       const yLeg = y + 12.5;
       gruposDesempeno.forEach((g) => {
@@ -860,7 +942,6 @@ export default function AnalisisPanel({
     doc.addPage('letter', 'portrait');
     y = 12;
 
-    // GRÁFICO 3: GRUPOS DE DESEMPEÑO
     doc.setDrawColor(226, 232, 240);
     doc.setFillColor(255, 255, 255);
     doc.roundedRect(12, y, 192, 82, 3, 3, 'FD');
@@ -911,7 +992,6 @@ export default function AnalisisPanel({
 
     y += 88;
 
-    // GRÁFICO 4: PORCENTAJE DE LOGRO POR PREGUNTA (TODAS LAS PREGUNTAS CON SUS COLORES)
     const bloquesPreguntas = preguntasOrdenadas.length > 30
       ? [preguntasOrdenadas.slice(0, Math.ceil(preguntasOrdenadas.length / 2)), preguntasOrdenadas.slice(Math.ceil(preguntasOrdenadas.length / 2))]
       : [preguntasOrdenadas];
@@ -924,7 +1004,7 @@ export default function AnalisisPanel({
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(9.5);
     doc.setTextColor(15, 23, 42);
-    doc.text('GRÁFICO 4: PORCENTAJE DE LOGRO POR PREGUNTA (COLOREADO POR NIVEL)', 16, y + 6.5);
+    doc.text('GRÁFICO 4: PORCENTAJE DE LOGRO POR PREGUNTA', 16, y + 6.5);
 
     let yBloqueP = y + 14;
     bloquesPreguntas.forEach((subLista) => {
@@ -963,7 +1043,7 @@ export default function AnalisisPanel({
       yBloqueP += chPH + 14;
     });
 
-    // ==================== PÁGINA 3 (LANDSCAPE / HORIZONTAL): TABLERO MAESTRO COMPLETO ====================
+    // ==================== PÁGINA 3 (LANDSCAPE): TABLERO MAESTRO COMPLETO ====================
     doc.addPage('letter', 'landscape');
     const pageW = 279.4;
     const pageH = 215.9;
@@ -1091,7 +1171,6 @@ export default function AnalisisPanel({
       y += rowH;
     });
 
-    // Pie de firmas en el borde inferior de la última página
     const yFirma = Math.min(pageH - 10, y + 14);
     if (yFirma <= pageH - 8) {
       doc.setDrawColor(100, 116, 139);
@@ -1114,7 +1193,7 @@ export default function AnalisisPanel({
         <BarChart3 size={44} color="#94a3b8" style={{ marginBottom: '12px' }} />
         <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', color: '#0f172a' }}>Aún no hay resultados escaneados</h3>
         <p style={{ margin: 0, color: '#64748b', fontSize: '14px' }}>
-          Sube las hojas de respuestas o el PDF escaneado en la pestaña <strong>Escanear Hojas</strong> para visualizar el panel interactivo.
+          Sube las hojas de respuestas o el PDF escaneado en la pestaña Escanear Hojas para visualizar el panel interactivo.
         </p>
       </div>
     );
@@ -1132,8 +1211,27 @@ export default function AnalisisPanel({
     return ordenTabla.dir === 'asc' ? <ArrowUp size={12} color="#2563eb" /> : <ArrowDown size={12} color="#2563eb" />;
   };
 
+  const estiloCabeceraDesplegable = {
+    width: '100%',
+    background: 'transparent',
+    border: 'none',
+    padding: 0,
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    cursor: 'pointer',
+    textAlign: 'left',
+    gap: '12px'
+  };
+
+  // Cálculo de ancho mínimo dinámico para el gráfico de barras por pregunta
+  const anchoGrupoPregunta = mostrarBarrasMultiplesPorCurso
+    ? Math.max(54, cursosUnicos.length * 22 + 16)
+    : 32;
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* TARJETA RESUMEN GENERAL SIEMPRE VISIBLE */}
       <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '14px', marginBottom: '20px' }}>
           <div>
@@ -1329,443 +1427,613 @@ export default function AnalisisPanel({
         </div>
       </div>
 
-      <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-        <h3 style={{ margin: '0 0 16px 0', fontSize: '16px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-          Porcentaje de Logro por Objetivo de Aprendizaje (OA)
-        </h3>
+      {/* SECCIÓN DESPLEGABLE 1: LOGRO POR OA */}
+      <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+        <button
+          type="button"
+          onClick={() => toggleSeccion('oa')}
+          style={estiloCabeceraDesplegable}
+        >
+          <div>
+            <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
+              Porcentaje de Logro por Objetivo de Aprendizaje (OA)
+            </h3>
+            <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
+              {listaOAs.length} Objetivo(s) evaluado(s) • Haz clic para {seccionesAbiertas.oa ? 'contraer' : 'desplegar'}
+            </p>
+          </div>
+          <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
+            {seccionesAbiertas.oa ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            {seccionesAbiertas.oa ? 'Ocultar' : 'Desplegar'}
+          </span>
+        </button>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '24px' }}>
-          {listaOAs.map((oaObj) => (
-            <div key={oaObj.oa} style={{ padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '10px' }}>
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                  <span style={{ background: oaObj.color, color: '#ffffff', padding: '3px 10px', borderRadius: '6px', fontSize: '12.5px', fontWeight: '800' }}>
-                    {oaObj.oa}
-                  </span>
-                  <span style={{ fontSize: '22px', fontWeight: '800', color: oaObj.color }}>
-                    {oaObj.promedioLogro}%
-                  </span>
+        {seccionesAbiertas.oa && (
+          <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '14px', marginBottom: '24px' }}>
+              {listaOAs.map((oaObj) => (
+                <div key={oaObj.oa} style={{ padding: '16px', borderRadius: '12px', border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: '10px' }}>
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <span style={{ background: oaObj.color, color: '#ffffff', padding: '3px 10px', borderRadius: '6px', fontSize: '12.5px', fontWeight: '800' }}>
+                        {oaObj.oa}
+                      </span>
+                      <span style={{ fontSize: '22px', fontWeight: '800', color: oaObj.color }}>
+                        {oaObj.promedioLogro}%
+                      </span>
+                    </div>
+                    {oaObj.descripcion && (
+                      <p style={{ margin: '6px 0', fontSize: '12.5px', color: '#334155', lineHeight: '1.45' }}>
+                        {oaObj.descripcion}
+                      </p>
+                    )}
+                  </div>
+                  <div style={{ fontSize: '12px', color: '#64748b', borderTop: '1px solid #e2e8f0', paddingTop: '8px' }}>
+                    Preguntas: <strong>{oaObj.preguntas.join(', ')}</strong> ({oaObj.preguntas.length} ítems)
+                  </div>
                 </div>
-                {oaObj.descripcion && (
-                  <p style={{ margin: '6px 0', fontSize: '12.5px', color: '#334155', lineHeight: '1.45' }}>
-                    {oaObj.descripcion}
-                  </p>
-                )}
-              </div>
-              <div style={{ fontSize: '12px', color: '#64748b', borderTop: '1px solid #e2e8f0', paddingTop: '8px' }}>
-                Preguntas: <strong>{oaObj.preguntas.join(', ')}</strong> ({oaObj.preguntas.length} ítems)
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
-          <div style={{ fontSize: '13px', fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginBottom: '12px' }}>
-            Comparativo de Logro entre OAs
-          </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '190px', padding: '20px 16px 0 16px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1' }}>
-            {listaOAs.map((oaObj) => (
-              <div key={oaObj.oa} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, maxWidth: '180px' }}>
-                <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', marginBottom: '6px' }}>
-                  {oaObj.promedioLogro}%
-                </span>
-                <div
-                  style={{
-                    width: '70%',
-                    height: `${Math.max(8, Math.round((oaObj.promedioLogro / 100) * 145))}px`,
-                    background: oaObj.color,
-                    borderRadius: '8px 8px 0 0',
-                    transition: 'height 0.3s ease'
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-around', padding: '8px 16px 0 16px' }}>
-            {listaOAs.map((oaObj) => (
-              <div key={oaObj.oa} style={{ flex: 1, maxWidth: '180px', textAlign: 'center', fontSize: '13px', fontWeight: '700', color: '#334155' }}>
-                {oaObj.oa}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-
-      {(esVistaNivelCompleto || comparativoCursosApilado.length > 1) && comparativoCursosApilado.length > 1 && (
-        <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-            <div>
-              <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-                Comparativo de Cursos (Distribución por Nivel de Logro)
-              </h3>
-              <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
-                Porcentaje y cantidad de estudiantes por tramo en cada curso y consolidado del nivel
-              </p>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11.5px' }}>
-              {gruposDesempeno.map((g) => (
-                <span key={g.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: '600', color: '#334155' }}>
-                  <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: g.color }} />
-                  {g.label}
-                </span>
               ))}
             </div>
-          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-            {comparativoCursosApilado.map((fila) => (
-              <div
-                key={fila.curso}
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '170px 1fr 90px',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: fila.esConsolidado ? '10px' : '4px 10px',
-                  borderRadius: '10px',
-                  background: fila.esConsolidado ? '#eff6ff' : 'transparent',
-                  border: fila.esConsolidado ? '1px solid #bfdbfe' : 'none'
-                }}
-              >
-                <div>
-                  <div style={{ fontWeight: '800', fontSize: '13.5px', color: fila.esConsolidado ? '#1e40af' : '#0f172a' }}>
-                    {fila.curso}
-                  </div>
-                  <div style={{ fontSize: '11.5px', color: '#64748b' }}>{fila.total} est.</div>
-                </div>
-
-                <div style={{ display: 'flex', width: '100%', height: '30px', borderRadius: '8px', overflow: 'hidden', background: '#f1f5f9' }}>
-                  {fila.tramos.map((t) =>
-                    t.count > 0 ? (
-                      <div
-                        key={t.id}
-                        style={{
-                          width: `${t.pct}%`,
-                          background: t.color,
-                          color: '#ffffff',
-                          fontSize: '11px',
-                          fontWeight: '800',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden'
-                        }}
-                        title={`${t.pct}% (${t.count} estudiantes)`}
-                      >
-                        {t.pct >= 11 ? `${t.pct}% (${t.count})` : t.pct >= 6 ? `${t.pct}%` : ''}
-                      </div>
-                    ) : null
-                  )}
-                </div>
-
-                <div style={{ textAlign: 'right', fontSize: '12.5px', fontWeight: '800', color: '#334155' }}>
-                  Prom: {fila.promedio}
-                </div>
+            <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+              <div style={{ fontSize: '13px', fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginBottom: '12px' }}>
+                Comparativo de Logro entre OAs
               </div>
-            ))}
+              <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '190px', padding: '20px 16px 0 16px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1' }}>
+                {listaOAs.map((oaObj) => (
+                  <div key={oaObj.oa} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', flex: 1, maxWidth: '180px' }}>
+                    <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', marginBottom: '6px' }}>
+                      {oaObj.promedioLogro}%
+                    </span>
+                    <div
+                      style={{
+                        width: '70%',
+                        height: `${Math.max(8, Math.round((oaObj.promedioLogro / 100) * 145))}px`,
+                        background: oaObj.color,
+                        borderRadius: '8px 8px 0 0',
+                        transition: 'height 0.3s ease'
+                      }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-around', padding: '8px 16px 0 16px' }}>
+                {listaOAs.map((oaObj) => (
+                  <div key={oaObj.oa} style={{ flex: 1, maxWidth: '180px', textAlign: 'center', fontSize: '13px', fontWeight: '700', color: '#334155' }}>
+                    {oaObj.oa}
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
+        )}
+      </div>
+
+      {/* SECCIÓN DESPLEGABLE 2: COMPARATIVO DE CURSOS */}
+      {(esVistaNivelCompleto || comparativoCursosApilado.length > 1) && comparativoCursosApilado.length > 1 && (
+        <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+          <button
+            type="button"
+            onClick={() => toggleSeccion('comparativoCursos')}
+            style={estiloCabeceraDesplegable}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
+                Comparativo de Cursos (Distribución por Nivel de Logro)
+              </h3>
+              <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                Comparación entre {cursosUnicos.length} cursos paralelos • Haz clic para {seccionesAbiertas.comparativoCursos ? 'contraer' : 'desplegar'}
+              </p>
+            </div>
+            <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
+              {seccionesAbiertas.comparativoCursos ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+              {seccionesAbiertas.comparativoCursos ? 'Ocultar' : 'Desplegar'}
+            </span>
+          </button>
+
+          {seccionesAbiertas.comparativoCursos && (
+            <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11.5px', marginBottom: '14px' }}>
+                {gruposDesempeno.map((g) => (
+                  <span key={g.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: '600', color: '#334155' }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: g.color }} />
+                    {g.label}
+                  </span>
+                ))}
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {comparativoCursosApilado.map((fila) => (
+                  <div
+                    key={fila.curso}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '170px 1fr 90px',
+                      alignItems: 'center',
+                      gap: '12px',
+                      padding: fila.esConsolidado ? '10px' : '4px 10px',
+                      borderRadius: '10px',
+                      background: fila.esConsolidado ? '#eff6ff' : 'transparent',
+                      border: fila.esConsolidado ? '1px solid #bfdbfe' : 'none'
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontWeight: '800', fontSize: '13.5px', color: fila.esConsolidado ? '#1e40af' : '#0f172a' }}>
+                        {fila.curso}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: '#64748b' }}>{fila.total} est.</div>
+                    </div>
+
+                    <div style={{ display: 'flex', width: '100%', height: '30px', borderRadius: '8px', overflow: 'hidden', background: '#f1f5f9' }}>
+                      {fila.tramos.map((t) =>
+                        t.count > 0 ? (
+                          <div
+                            key={t.id}
+                            style={{
+                              width: `${t.pct}%`,
+                              background: t.color,
+                              color: '#ffffff',
+                              fontSize: '11px',
+                              fontWeight: '800',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden'
+                            }}
+                            title={`${t.pct}% (${t.count} estudiantes)`}
+                          >
+                            {t.pct >= 11 ? `${t.pct}% (${t.count})` : t.pct >= 6 ? `${t.pct}%` : ''}
+                          </div>
+                        ) : null
+                      )}
+                    </div>
+
+                    <div style={{ textAlign: 'right', fontSize: '12.5px', fontWeight: '800', color: '#334155' }}>
+                      Prom: {fila.promedio}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
-      <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+      {/* SECCIÓN DESPLEGABLE 3: GRUPOS DE DESEMPEÑO */}
+      <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+        <button
+          type="button"
+          onClick={() => toggleSeccion('grupos')}
+          style={estiloCabeceraDesplegable}
+        >
           <div>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
+            <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
               Grupos de Desempeño
             </h3>
-            <p style={{ margin: '4px 0 0 0', fontSize: '13px', color: '#2563eb', fontWeight: '600' }}>
-              Haz clic en una barra para ver la nómina de estudiantes del grupo
+            <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
+              Distribución de estudiantes en 5 tramos • Haz clic para {seccionesAbiertas.grupos ? 'contraer' : 'desplegar'}
             </p>
           </div>
+          <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
+            {seccionesAbiertas.grupos ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            {seccionesAbiertas.grupos ? 'Ocultar' : 'Desplegar'}
+          </span>
+        </button>
 
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11.5px' }}>
-            {gruposDesempeno.map((g) => (
-              <span key={g.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: '600', color: '#334155' }}>
-                <span style={{ width: '10px', height: '10px', borderRadius: '999px', background: g.color }} />
-                {g.label} ({g.rango})
-              </span>
-            ))}
-          </div>
-        </div>
+        {seccionesAbiertas.grupos && (
+          <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+              <p style={{ margin: 0, fontSize: '13px', color: '#2563eb', fontWeight: '600' }}>
+                Haz clic en una barra para ver la nómina de estudiantes del grupo
+              </p>
 
-        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '210px', padding: '24px 12px 0 12px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1' }}>
-          {gruposDesempeno.map((g) => {
-            const cant = g.estudiantes.length;
-            const pctGrupo = totalAlumnos > 0 ? Math.round((cant / totalAlumnos) * 100) : 0;
-            const alturaPx = Math.round((cant / maxAlumnosGrupo) * 155);
-
-            return (
-              <div
-                key={g.id}
-                onClick={() => setModalGrupo(g)}
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  width: '18%',
-                  cursor: 'pointer'
-                }}
-                title={`Clic para ver los ${cant} estudiantes en ${g.label}`}
-              >
-                <span style={{ fontSize: '12.5px', fontWeight: '800', color: '#0f172a', marginBottom: '6px', textAlign: 'center' }}>
-                  {cant} ({pctGrupo}%)
-                </span>
-                <div
-                  style={{
-                    width: '65%',
-                    maxWidth: '90px',
-                    height: `${Math.max(8, alturaPx)}px`,
-                    background: g.color,
-                    borderRadius: '8px 8px 0 0',
-                    boxShadow: '0 2px 4px rgba(0,0,0,0.08)'
-                  }}
-                />
-              </div>
-            );
-          })}
-        </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-around', padding: '10px 12px 0 12px' }}>
-          {gruposDesempeno.map((g) => (
-            <div
-              key={g.id}
-              onClick={() => setModalGrupo(g)}
-              style={{ width: '18%', textAlign: 'center', cursor: 'pointer' }}
-            >
-              <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#1e293b' }}>{g.label}</div>
-              <div style={{ fontSize: '11px', color: '#64748b' }}>{g.rango}</div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-              Porcentaje de Logro por Pregunta
-            </h3>
-            <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
-              Coloreado por nivel de logro. <strong>Haz clic en cualquier barra</strong> para ver el detalle.
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={() => setModalTableroMaestro(true)}
-              style={{
-                background: '#1e3a8a',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: '8px',
-                padding: '8px 14px',
-                fontSize: '12.5px',
-                fontWeight: '700',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px'
-              }}
-            >
-              <Table size={15} />
-              Ver Tablero Maestro
-            </button>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#f1f5f9', padding: '4px', borderRadius: '10px' }}>
-              <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748b', padding: '0 8px' }}>Ordenar:</span>
-              {[
-                { id: 'numero', label: 'N° Pregunta' },
-                { id: 'asc', label: 'Menor a Mayor' },
-                { id: 'desc', label: 'Mayor a Menor' }
-              ].map((btn) => (
-                <button
-                  key={btn.id}
-                  onClick={() => setOrdenItems(btn.id)}
-                  style={{
-                    padding: '6px 12px',
-                    borderRadius: '8px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    fontSize: '12.5px',
-                    fontWeight: '700',
-                    background: ordenItems === btn.id ? '#ffffff' : 'transparent',
-                    color: ordenItems === btn.id ? '#2563eb' : '#475569',
-                    boxShadow: ordenItems === btn.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
-                  }}
-                >
-                  {btn.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div style={{ overflowX: 'auto', paddingBottom: '8px' }}>
-          <div style={{ minWidth: `${Math.max(650, numPreguntas * 32)}px` }}>
-            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: '210px', padding: '24px 8px 0 8px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1', gap: '4px' }}>
-              {preguntasOrdenadas.map((it) => (
-                <div
-                  key={it.numero}
-                  onClick={() => {
-                    setModalItemNum(it.numero);
-                    setOpcionSeleccionadaItem(null);
-                  }}
-                  style={{
-                    flex: 1,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    cursor: 'pointer',
-                    minWidth: '24px'
-                  }}
-                  title={`P${it.numero}: ${it.anulada ? 'ANULADA' : `${it.pctLogro}% logro`} (${it.claveTexto})`}
-                >
-                  <span style={{ fontSize: '10px', fontWeight: '800', color: '#334155', marginBottom: '4px' }}>
-                    {it.anulada ? 'ANUL' : `${it.pctLogro}%`}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', fontSize: '11.5px' }}>
+                {gruposDesempeno.map((g) => (
+                  <span key={g.id} style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontWeight: '600', color: '#334155' }}>
+                    <span style={{ width: '10px', height: '10px', borderRadius: '999px', background: g.color }} />
+                    {g.label} ({g.rango})
                   </span>
-                  <div
-                    style={{
-                      width: '78%',
-                      maxWidth: '28px',
-                      height: `${Math.max(6, Math.round((it.pctLogro / 100) * 160))}px`,
-                      background: it.colorInfo.color,
-                      borderRadius: '5px 5px 0 0',
-                      transition: 'height 0.25s ease'
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px 0 8px', gap: '4px' }}>
-              {preguntasOrdenadas.map((it) => (
-                <div
-                  key={it.numero}
-                  onClick={() => {
-                    setModalItemNum(it.numero);
-                    setOpcionSeleccionadaItem(null);
-                  }}
-                  style={{ flex: 1, textAlign: 'center', fontSize: '11px', fontWeight: '700', color: '#475569', cursor: 'pointer', minWidth: '24px' }}
-                >
-                  P{it.numero}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
-              Nómina de Resultados Individuales
-            </h3>
-            <p style={{ margin: '4px 0 0 0', fontSize: '12.5px', color: '#2563eb', fontWeight: '600' }}>
-              Haz clic en el nombre de cualquier alumno para ver su hoja escaneada y editar sus respuestas
-            </p>
-          </div>
-
-          <div style={{ position: 'relative' }}>
-            <Search size={15} color="#94a3b8" style={{ position: 'absolute', left: '10px', top: '9px' }} />
-            <input
-              type="text"
-              placeholder="Buscar estudiante o curso..."
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              style={{ padding: '7px 12px 7px 32px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', minWidth: '230px' }}
-            />
-          </div>
-        </div>
-
-        <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
-            <thead style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
-              <tr>
-                <th onClick={() => toggleOrdenTabla('nombre')} style={{ padding: '10px', textAlign: 'left', cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>ESTUDIANTE <IconoOrden col="nombre" /></div>
-                </th>
-                <th onClick={() => toggleOrdenTabla('curso')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>CURSO <IconoOrden col="curso" /></div>
-                </th>
-                <th onClick={() => toggleOrdenTabla('puntaje')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>PUNTAJE <IconoOrden col="puntaje" /></div>
-                </th>
-                <th onClick={() => toggleOrdenTabla('porcentaje')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>% LOGRO <IconoOrden col="porcentaje" /></div>
-                </th>
-                <th onClick={() => toggleOrdenTabla('nota')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>NOTA <IconoOrden col="nota" /></div>
-                </th>
-                <th style={{ padding: '10px', textAlign: 'center' }}>DESEMPEÑO</th>
-                {listaOAs.map((oaObj) => (
-                  <th
-                    key={oaObj.oa}
-                    onClick={() => toggleOrdenTabla(`oa_${oaObj.oa}`)}
-                    style={{ padding: '10px', textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap' }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                      % {oaObj.oa} <IconoOrden col={`oa_${oaObj.oa}`} />
-                    </div>
-                  </th>
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {alumnosFiltradosYOrdenados.map((al, idx) => {
-                const des = clasificarDesempeno(al.porcentaje);
-                const notaNum = Number(al.nota || 1.0);
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-around', height: '210px', padding: '24px 12px 0 12px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1' }}>
+              {gruposDesempeno.map((g) => {
+                const cant = g.estudiantes.length;
+                const pctGrupo = totalAlumnos > 0 ? Math.round((cant / totalAlumnos) * 100) : 0;
+                const alturaPx = Math.round((cant / maxAlumnosGrupo) * 155);
+
                 return (
-                  <tr key={al.id || idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                    <td style={{ padding: '10px', fontWeight: '700' }}>
-                      <button
-                        onClick={() => abrirModalAlumno(al)}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          padding: 0,
-                          color: '#1e3a8a',
-                          fontWeight: '700',
-                          fontSize: '13.5px',
-                          cursor: 'pointer',
-                          textAlign: 'left',
-                          textDecoration: 'underline',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '6px'
-                        }}
-                      >
-                        {al.nombre}
-                        <Eye size={14} color="#64748b" />
-                      </button>
-                    </td>
-                    <td style={{ padding: '10px', textAlign: 'center', color: '#475569' }}>{al.curso || '-'}</td>
-                    <td style={{ padding: '10px', textAlign: 'center', fontWeight: '600' }}>{al.puntaje}/{al.total}</td>
-                    <td style={{ padding: '10px', textAlign: 'center', fontWeight: '700' }}>{Number(al.porcentaje).toFixed(1)}%</td>
-                    <td style={{ padding: '10px', textAlign: 'center', fontWeight: '800', fontSize: '14.5px', color: notaNum >= notaAprob ? '#16a34a' : '#dc2626' }}>
-                      {notaNum.toFixed(1)}
-                    </td>
-                    <td style={{ padding: '10px', textAlign: 'center' }}>
-                      <span style={{ background: des.bg, color: des.text, padding: '3px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: '700', whiteSpace: 'nowrap' }}>
-                        {des.label}
-                      </span>
-                    </td>
-                    {listaOAs.map((oaObj) => {
-                      const pctOA = calcularLogroAlumnoEnOA(al, oaObj);
-                      return (
-                        <td key={oaObj.oa} style={{ padding: '10px', textAlign: 'center', fontWeight: '700', color: '#334155' }}>
-                          {pctOA}%
-                        </td>
-                      );
-                    })}
-                  </tr>
+                  <div
+                    key={g.id}
+                    onClick={() => setModalGrupo(g)}
+                    style={{
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      width: '18%',
+                      cursor: 'pointer'
+                    }}
+                    title={`Clic para ver los ${cant} estudiantes en ${g.label}`}
+                  >
+                    <span style={{ fontSize: '12.5px', fontWeight: '800', color: '#0f172a', marginBottom: '6px', textAlign: 'center' }}>
+                      {cant} ({pctGrupo}%)
+                    </span>
+                    <div
+                      style={{
+                        width: '65%',
+                        maxWidth: '90px',
+                        height: `${Math.max(8, alturaPx)}px`,
+                        background: g.color,
+                        borderRadius: '8px 8px 0 0',
+                        boxShadow: '0 2px 4px rgba(0,0,0,0.08)'
+                      }}
+                    />
+                  </div>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'space-around', padding: '10px 12px 0 12px' }}>
+              {gruposDesempeno.map((g) => (
+                <div
+                  key={g.id}
+                  onClick={() => setModalGrupo(g)}
+                  style={{ width: '18%', textAlign: 'center', cursor: 'pointer' }}
+                >
+                  <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#1e293b' }}>{g.label}</div>
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>{g.rango}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* SECCIÓN DESPLEGABLE 4: GRÁFICO DE LOGRO POR PREGUNTA (BARRA SIMPLE O MÚLTIPLE POR CURSO) */}
+      <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+        <button
+          type="button"
+          onClick={() => toggleSeccion('preguntas')}
+          style={estiloCabeceraDesplegable}
+        >
+          <div>
+            <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
+              Porcentaje de Logro por Pregunta {mostrarBarrasMultiplesPorCurso ? '(Comparativo por Curso)' : ''}
+            </h3>
+            <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
+              {numPreguntas} preguntas evaluadas • Haz clic para {seccionesAbiertas.preguntas ? 'contraer' : 'desplegar'}
+            </p>
+          </div>
+          <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
+            {seccionesAbiertas.preguntas ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            {seccionesAbiertas.preguntas ? 'Ocultar' : 'Desplegar'}
+          </span>
+        </button>
+
+        {seccionesAbiertas.preguntas && (
+          <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+              <div>
+                {mostrarBarrasMultiplesPorCurso ? (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>Cursos:</span>
+                    {cursosUnicos.map((cObj) => (
+                      <span key={cObj.nombre} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: '800', color: '#0f172a', background: '#f8fafc', padding: '4px 10px', borderRadius: '999px', border: '1px solid #cbd5e1' }}>
+                        <span style={{ width: '11px', height: '11px', borderRadius: '3px', background: cObj.color }} />
+                        {cObj.nombre}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '12.5px', color: '#64748b' }}>
+                    Coloreado por nivel de logro. <strong>Haz clic en cualquier barra</strong> para ver el detalle.
+                  </p>
+                )}
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => setModalTableroMaestro(true)}
+                  style={{
+                    background: '#1e3a8a',
+                    color: '#ffffff',
+                    border: 'none',
+                    borderRadius: '8px',
+                    padding: '8px 14px',
+                    fontSize: '12.5px',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <Table size={15} />
+                  Ver Tablero Maestro
+                </button>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#f1f5f9', padding: '4px', borderRadius: '10px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748b', padding: '0 8px' }}>Ordenar:</span>
+                  {[
+                    { id: 'numero', label: 'N° Pregunta' },
+                    { id: 'asc', label: 'Menor a Mayor' },
+                    { id: 'desc', label: 'Mayor a Menor' }
+                  ].map((btn) => (
+                    <button
+                      key={btn.id}
+                      onClick={() => setOrdenItems(btn.id)}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: '8px',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontSize: '12.5px',
+                        fontWeight: '700',
+                        background: ordenItems === btn.id ? '#ffffff' : 'transparent',
+                        color: ordenItems === btn.id ? '#2563eb' : '#475569',
+                        boxShadow: ordenItems === btn.id ? '0 1px 3px rgba(0,0,0,0.1)' : 'none'
+                      }}
+                    >
+                      {btn.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div style={{ overflowX: 'auto', paddingBottom: '8px' }}>
+              <div style={{ minWidth: `${Math.max(650, numPreguntas * anchoGrupoPregunta)}px` }}>
+                <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', height: '225px', padding: '26px 8px 0 8px', background: '#f8fafc', borderRadius: '10px', borderBottom: '2px solid #cbd5e1', gap: mostrarBarrasMultiplesPorCurso ? '10px' : '4px' }}>
+                  {preguntasOrdenadas.map((it) => {
+                    if (mostrarBarrasMultiplesPorCurso) {
+                      return (
+                        <div
+                          key={it.numero}
+                          onClick={() => {
+                            setModalItemNum(it.numero);
+                            setOpcionSeleccionadaItem(null);
+                          }}
+                          style={{
+                            flex: 1,
+                            display: 'flex',
+                            alignItems: 'flex-end',
+                            justifyContent: 'center',
+                            gap: '3px',
+                            cursor: 'pointer',
+                            borderRight: '1px dashed #e2e8f0',
+                            paddingRight: '6px'
+                          }}
+                          title={`P${it.numero}: ${it.porCurso.map((c) => `${c.curso}: ${c.pctLogro}%`).join(' | ')}`}
+                        >
+                          {it.porCurso.map((cStat) => (
+                            <div
+                              key={cStat.curso}
+                              style={{
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                flex: 1,
+                                minWidth: '18px'
+                              }}
+                            >
+                              <span style={{ fontSize: '9.5px', fontWeight: '800', color: '#334155', marginBottom: '3px' }}>
+                                {it.anulada ? 'AN' : `${cStat.pctLogro}%`}
+                              </span>
+                              <div
+                                style={{
+                                  width: '100%',
+                                  maxWidth: '20px',
+                                  height: `${Math.max(6, Math.round((cStat.pctLogro / 100) * 165))}px`,
+                                  background: it.anulada ? '#94a3b8' : cStat.color,
+                                  borderRadius: '4px 4px 0 0',
+                                  transition: 'height 0.25s ease'
+                                }}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div
+                        key={it.numero}
+                        onClick={() => {
+                          setModalItemNum(it.numero);
+                          setOpcionSeleccionadaItem(null);
+                        }}
+                        style={{
+                          flex: 1,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          cursor: 'pointer',
+                          minWidth: '24px'
+                        }}
+                        title={`P${it.numero}: ${it.anulada ? 'ANULADA' : `${it.pctLogro}% logro`} (${it.claveTexto})`}
+                      >
+                        <span style={{ fontSize: '10px', fontWeight: '800', color: '#334155', marginBottom: '4px' }}>
+                          {it.anulada ? 'ANUL' : `${it.pctLogro}%`}
+                        </span>
+                        <div
+                          style={{
+                            width: '78%',
+                            maxWidth: '28px',
+                            height: `${Math.max(6, Math.round((it.pctLogro / 100) * 160))}px`,
+                            background: it.colorInfo.color,
+                            borderRadius: '5px 5px 0 0',
+                            transition: 'height 0.25s ease'
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 8px 0 8px', gap: mostrarBarrasMultiplesPorCurso ? '10px' : '4px' }}>
+                  {preguntasOrdenadas.map((it) => (
+                    <div
+                      key={it.numero}
+                      onClick={() => {
+                        setModalItemNum(it.numero);
+                        setOpcionSeleccionadaItem(null);
+                      }}
+                      style={{
+                        flex: 1,
+                        textAlign: 'center',
+                        fontSize: '11.5px',
+                        fontWeight: '800',
+                        color: '#1e293b',
+                        cursor: 'pointer',
+                        minWidth: mostrarBarrasMultiplesPorCurso ? '40px' : '24px'
+                      }}
+                    >
+                      P{it.numero}
+                      {mostrarBarrasMultiplesPorCurso && (
+                        <div style={{ fontSize: '9.5px', fontWeight: '600', color: '#64748b' }}>
+                          Prom {it.pctLogro}%
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* SECCIÓN DESPLEGABLE 5: NÓMINA DE RESULTADOS INDIVIDUALES */}
+      <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+        <button
+          type="button"
+          onClick={() => toggleSeccion('nomina')}
+          style={estiloCabeceraDesplegable}
+        >
+          <div>
+            <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
+              Nómina de Resultados Individuales ({totalAlumnos} estudiantes)
+            </h3>
+            <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
+              Detalle de puntaje, logro por OA y hoja escaneada por alumno • Haz clic para {seccionesAbiertas.nomina ? 'contraer' : 'desplegar'}
+            </p>
+          </div>
+          <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
+            {seccionesAbiertas.nomina ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+            {seccionesAbiertas.nomina ? 'Ocultar' : 'Desplegar'}
+          </span>
+        </button>
+
+        {seccionesAbiertas.nomina && (
+          <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
+              <p style={{ margin: 0, fontSize: '12.5px', color: '#2563eb', fontWeight: '600' }}>
+                Haz clic en el nombre de cualquier alumno para ver su hoja escaneada y editar sus respuestas
+              </p>
+
+              <div style={{ position: 'relative' }}>
+                <Search size={15} color="#94a3b8" style={{ position: 'absolute', left: '10px', top: '9px' }} />
+                <input
+                  type="text"
+                  placeholder="Buscar estudiante o curso..."
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  style={{ padding: '7px 12px 7px 32px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', minWidth: '230px' }}
+                />
+              </div>
+            </div>
+
+            <div style={{ overflowX: 'auto' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13.5px' }}>
+                <thead style={{ background: '#f8fafc', borderBottom: '2px solid #e2e8f0' }}>
+                  <tr>
+                    <th onClick={() => toggleOrdenTabla('nombre')} style={{ padding: '10px', textAlign: 'left', cursor: 'pointer' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>ESTUDIANTE <IconoOrden col="nombre" /></div>
+                    </th>
+                    <th onClick={() => toggleOrdenTabla('curso')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>CURSO <IconoOrden col="curso" /></div>
+                    </th>
+                    <th onClick={() => toggleOrdenTabla('puntaje')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>PUNTAJE <IconoOrden col="puntaje" /></div>
+                    </th>
+                    <th onClick={() => toggleOrdenTabla('porcentaje')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>% LOGRO <IconoOrden col="porcentaje" /></div>
+                    </th>
+                    <th onClick={() => toggleOrdenTabla('nota')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>NOTA <IconoOrden col="nota" /></div>
+                    </th>
+                    <th style={{ padding: '10px', textAlign: 'center' }}>DESEMPEÑO</th>
+                    {listaOAs.map((oaObj) => (
+                      <th
+                        key={oaObj.oa}
+                        onClick={() => toggleOrdenTabla(`oa_${oaObj.oa}`)}
+                        style={{ padding: '10px', textAlign: 'center', cursor: 'pointer', whiteSpace: 'nowrap' }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
+                          % {oaObj.oa} <IconoOrden col={`oa_${oaObj.oa}`} />
+                        </div>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {alumnosFiltradosYOrdenados.map((al, idx) => {
+                    const des = clasificarDesempeno(al.porcentaje);
+                    const notaNum = Number(al.nota || 1.0);
+                    return (
+                      <tr key={al.id || idx} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                        <td style={{ padding: '10px', fontWeight: '700' }}>
+                          <button
+                            onClick={() => abrirModalAlumno(al)}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              padding: 0,
+                              color: '#1e3a8a',
+                              fontWeight: '700',
+                              fontSize: '13.5px',
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                              textDecoration: 'underline',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '6px'
+                            }}
+                          >
+                            {al.nombre}
+                            <Eye size={14} color="#64748b" />
+                          </button>
+                        </td>
+                        <td style={{ padding: '10px', textAlign: 'center', color: '#475569' }}>{al.curso || '-'}</td>
+                        <td style={{ padding: '10px', textAlign: 'center', fontWeight: '600' }}>{al.puntaje}/{al.total}</td>
+                        <td style={{ padding: '10px', textAlign: 'center', fontWeight: '700' }}>{Number(al.porcentaje).toFixed(1)}%</td>
+                        <td style={{ padding: '10px', textAlign: 'center', fontWeight: '800', fontSize: '14.5px', color: notaNum >= notaAprob ? '#16a34a' : '#dc2626' }}>
+                          {notaNum.toFixed(1)}
+                        </td>
+                        <td style={{ padding: '10px', textAlign: 'center' }}>
+                          <span style={{ background: des.bg, color: des.text, padding: '3px 10px', borderRadius: '999px', fontSize: '12px', fontWeight: '700', whiteSpace: 'nowrap' }}>
+                            {des.label}
+                          </span>
+                        </td>
+                        {listaOAs.map((oaObj) => {
+                          const pctOA = calcularLogroAlumnoEnOA(al, oaObj);
+                          return (
+                            <td key={oaObj.oa} style={{ padding: '10px', textAlign: 'center', fontWeight: '700', color: '#334155' }}>
+                              {pctOA}%
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* MODAL DE CONFIRMACIÓN DOCENTE PARA DESARROLLO Y COMPLETACIÓN IA */}
@@ -2411,7 +2679,7 @@ export default function AnalisisPanel({
                     Detalle del Ítem P{itemActivoModal.numero}
                   </h3>
                   <div style={{ fontSize: '12px', color: '#64748b' }}>
-                    {itemActivoModal.anulada ? 'Pregunta anulada (0 pts)' : 'Rendimiento en el curso evaluado'}
+                    {itemActivoModal.anulada ? 'Pregunta anulada (0 pts)' : 'Rendimiento en el curso / nivel evaluado'}
                   </div>
                 </div>
               </div>
@@ -2458,6 +2726,27 @@ export default function AnalisisPanel({
                     </div>
                   </div>
                 </div>
+
+                {mostrarBarrasMultiplesPorCurso && !itemActivoModal.anulada && (
+                  <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px 14px' }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: '800', color: '#475569', textTransform: 'uppercase', marginBottom: '8px' }}>
+                      Logro desglosado por curso
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                      {itemActivoModal.porCurso.map((cStat) => (
+                        <div key={cStat.curso} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px' }}>
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: '700', color: '#0f172a' }}>
+                            <span style={{ width: '10px', height: '10px', borderRadius: '3px', background: cStat.color }} />
+                            {cStat.curso}
+                          </span>
+                          <span style={{ fontWeight: '800', color: cStat.color }}>
+                            {cStat.pctLogro}% ({cStat.aciertos}/{cStat.total})
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {itemActivoModal.tipo === 'alternativa' && (
                   <div>
