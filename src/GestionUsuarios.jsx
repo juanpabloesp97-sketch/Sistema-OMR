@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import {
   UserPlus, Users, BookOpen, CheckCircle2, XCircle, GraduationCap,
   RefreshCw, ShieldCheck, Save, RotateCcw, Eye, EyeOff, Copy,
-  KeyRound, Mail, Trash2, ChevronDown, X, Building2
+  KeyRound, Mail, Trash2, ChevronDown, ChevronRight, X, Building2
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -22,6 +22,97 @@ function parsearAsignaturas(raw = '') {
     .filter(Boolean);
 }
 
+function SeccionDesplegable({
+  titulo,
+  subtitulo,
+  icono: Icono,
+  abierta,
+  onToggle,
+  badge,
+  children
+}) {
+  return (
+    <div
+      style={{
+        background: '#ffffff',
+        border: '1px solid #e2e8f0',
+        borderRadius: '14px',
+        boxShadow: '0 2px 8px rgba(15,23,42,0.04)',
+        overflow: 'visible'
+      }}
+    >
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={abierta}
+        style={{
+          width: '100%',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '12px',
+          padding: '16px 20px',
+          background: abierta ? '#f8fafc' : '#ffffff',
+          border: 'none',
+          borderRadius: abierta ? '14px 14px 0 0' : '14px',
+          borderBottom: abierta ? '1px solid #e2e8f0' : 'none',
+          cursor: 'pointer',
+          textAlign: 'left'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+          {Icono && <Icono size={20} color="#143a82" />}
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
+                {titulo}
+              </span>
+              {badge && (
+                <span
+                  style={{
+                    fontSize: '11.5px',
+                    fontWeight: '700',
+                    color: '#1e3a8a',
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    padding: '2px 8px',
+                    borderRadius: '999px'
+                  }}
+                >
+                  {badge}
+                </span>
+              )}
+            </div>
+            {subtitulo && (
+              <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '2px' }}>
+                {subtitulo}
+              </div>
+            )}
+          </div>
+        </div>
+
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            width: '28px',
+            height: '28px',
+            borderRadius: '8px',
+            background: '#f1f5f9',
+            color: '#334155',
+            flexShrink: 0
+          }}
+        >
+          {abierta ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+        </span>
+      </button>
+
+      {abierta && <div style={{ padding: '20px' }}>{children}</div>}
+    </div>
+  );
+}
+
 export default function GestionUsuarios({
   perfilActual,
   onPermisosActualizados,
@@ -30,6 +121,18 @@ export default function GestionUsuarios({
 }) {
   const esSuperAdminGlobal =
     perfilActual?.email?.toLowerCase().trim() === 'juan.pabloesp97@gmail.com';
+
+  // Pestañas desplegables
+  const [pestanasAbiertas, setPestanasAbiertas] = useState({
+    global: false,
+    permisos: false,
+    crear: true,
+    cuentas: true
+  });
+
+  const togglePestana = (clave) => {
+    setPestanasAbiertas((prev) => ({ ...prev, [clave]: !prev[clave] }));
+  };
 
   const [colegiosLista, setColegiosLista] = useState([]);
   const [colegioGestionId, setColegioGestionId] = useState(
@@ -581,68 +684,54 @@ export default function GestionUsuarios({
     niveles.find((n) => n.id === nivelId)?.nombre || '';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+      {/* Pestaña 1: Panel Global (SuperAdmin) */}
       {esSuperAdminGlobal && (
-        <div
-          style={{
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            borderRadius: '14px',
-            padding: '20px',
-            boxShadow: '0 2px 8px rgba(15,23,42,0.04)'
-          }}
+        <SeccionDesplegable
+          titulo="Panel Global — Establecimientos y Soporte"
+          subtitulo="Selecciona qué colegio administrar, crea establecimientos o revisa tickets."
+          icono={Building2}
+          badge={colegioObjetivoObj.nombre}
+          abierta={pestanasAbiertas.global}
+          onToggle={() => togglePestana('global')}
         >
           <div
             style={{
               display: 'flex',
-              justifyContent: 'space-between',
+              justifyContent: 'flex-end',
               alignItems: 'center',
               flexWrap: 'wrap',
-              gap: '12px',
+              gap: '8px',
               marginBottom: '16px'
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Building2 size={22} color="#143a82" />
-              <div>
-                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-                  Panel Global — Establecimientos y Soporte
-                </h3>
-                <p style={{ margin: '2px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
-                  Selecciona qué colegio administrar o crea uno nuevo.
-                </p>
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
-                Colegio activo:
-              </label>
-              <select
-                value={colegioGestionId}
-                onChange={(e) => setColegioGestionId(e.target.value)}
-                style={{
-                  padding: '8px 12px',
-                  borderRadius: '8px',
-                  border: '1px solid #93c5fd',
-                  fontWeight: '700',
-                  color: '#1e3a8a',
-                  background: '#eff6ff'
-                }}
-              >
-                {colegiosLista.length === 0 ? (
-                  <option value={colegioGestionId}>
-                    {colegioObjetivoObj.nombre} ({colegioGestionId})
+            <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
+              Colegio activo:
+            </label>
+            <select
+              value={colegioGestionId}
+              onChange={(e) => setColegioGestionId(e.target.value)}
+              style={{
+                padding: '8px 12px',
+                borderRadius: '8px',
+                border: '1px solid #93c5fd',
+                fontWeight: '700',
+                color: '#1e3a8a',
+                background: '#eff6ff'
+              }}
+            >
+              {colegiosLista.length === 0 ? (
+                <option value={colegioGestionId}>
+                  {colegioObjetivoObj.nombre} ({colegioGestionId})
+                </option>
+              ) : (
+                colegiosLista.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nombre} ({c.id}) — Máx {c.max_usuarios || 30}
                   </option>
-                ) : (
-                  colegiosLista.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre} ({c.id}) — Máx {c.max_usuarios || 30}
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
+                ))
+              )}
+            </select>
           </div>
 
           <form
@@ -806,85 +895,69 @@ export default function GestionUsuarios({
               </div>
             )}
           </div>
-        </div>
+        </SeccionDesplegable>
       )}
 
-      {/* Matriz Editable de Permisos por Rol */}
-      <div
-        style={{
-          background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '14px',
-          padding: '20px',
-          boxShadow: '0 2px 8px rgba(15,23,42,0.04)'
-        }}
+      {/* Pestaña 2: Matriz Editable de Permisos por Rol */}
+      <SeccionDesplegable
+        titulo={`Matriz de Permisos por Rol — ${colegioObjetivoObj.nombre}`}
+        subtitulo="Configura qué acciones puede realizar cada rol dentro del establecimiento."
+        icono={ShieldCheck}
+        badge="4 roles"
+        abierta={pestanasAbiertas.permisos}
+        onToggle={() => togglePestana('permisos')}
       >
         <div
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: '8px',
             flexWrap: 'wrap',
-            gap: '12px',
-            marginBottom: '16px'
+            marginBottom: '14px'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <ShieldCheck size={22} color="#143a82" />
-            <div>
-              <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-                Matriz de Permisos por Rol — {colegioObjetivoObj.nombre}
-              </h3>
-              <p style={{ margin: '2px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
-                Configura qué acciones puede realizar cada rol dentro del establecimiento.
-              </p>
-            </div>
-          </div>
+          <button
+            type="button"
+            onClick={restaurarPermisosDefault}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '8px 12px',
+              borderRadius: '8px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#334155',
+              fontWeight: '600',
+              fontSize: '12.5px',
+              cursor: 'pointer'
+            }}
+          >
+            <RotateCcw size={14} />
+            Restaurar defecto
+          </button>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              onClick={restaurarPermisosDefault}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '1px solid #cbd5e1',
-                background: '#ffffff',
-                color: '#334155',
-                fontWeight: '600',
-                fontSize: '12.5px',
-                cursor: 'pointer'
-              }}
-            >
-              <RotateCcw size={14} />
-              Restaurar defecto
-            </button>
-
-            <button
-              type="button"
-              onClick={guardarMatrizPermisos}
-              disabled={guardandoPermisos}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '8px 14px',
-                borderRadius: '8px',
-                border: 'none',
-                background: '#143a82',
-                color: '#ffffff',
-                fontWeight: '700',
-                fontSize: '12.5px',
-                cursor: 'pointer'
-              }}
-            >
-              <Save size={14} />
-              {guardandoPermisos ? 'Guardando...' : 'Guardar Matriz de Permisos'}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={guardarMatrizPermisos}
+            disabled={guardandoPermisos}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '8px 14px',
+              borderRadius: '8px',
+              border: 'none',
+              background: '#143a82',
+              color: '#ffffff',
+              fontWeight: '700',
+              fontSize: '12.5px',
+              cursor: 'pointer'
+            }}
+          >
+            <Save size={14} />
+            {guardandoPermisos ? 'Guardando...' : 'Guardar Matriz de Permisos'}
+          </button>
         </div>
 
         <div style={{ overflowX: 'auto' }}>
@@ -986,31 +1059,17 @@ export default function GestionUsuarios({
             </tbody>
           </table>
         </div>
-      </div>
+      </SeccionDesplegable>
 
-      {/* Formulario Crear Cuenta */}
-      <div
-        style={{
-          background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '14px',
-          padding: '20px',
-          boxShadow: '0 2px 8px rgba(15,23,42,0.04)'
-        }}
+      {/* Pestaña 3: Formulario Crear Cuenta */}
+      <SeccionDesplegable
+        titulo="Crear Nueva Cuenta"
+        subtitulo="Al crear la cuenta se enviará automáticamente un correo de bienvenida desde AulaMétrica con sus credenciales."
+        icono={UserPlus}
+        badge={`${listaUsuarios.length} / ${colegioObjetivoObj.max_usuarios || 30}`}
+        abierta={pestanasAbiertas.crear}
+        onToggle={() => togglePestana('crear')}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-          <UserPlus size={20} color="#143a82" />
-          <div>
-            <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-              Crear Nueva Cuenta ({listaUsuarios.length} /{' '}
-              {colegioObjetivoObj.max_usuarios || 30})
-            </h3>
-            <p style={{ margin: '2px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
-              Al crear la cuenta se enviará automáticamente un correo de bienvenida desde AulaMétrica con sus credenciales.
-            </p>
-          </div>
-        </div>
-
         <form
           onSubmit={crearNuevaCuenta}
           style={{
@@ -1289,33 +1348,24 @@ export default function GestionUsuarios({
             {creando ? 'Creando...' : 'Crear Cuenta'}
           </button>
         </form>
-      </div>
+      </SeccionDesplegable>
 
-      {/* Listado de Cuentas y Roles */}
-      <div
-        style={{
-          background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '14px',
-          padding: '20px',
-          boxShadow: '0 2px 8px rgba(15,23,42,0.04)'
-        }}
+      {/* Pestaña 4: Listado de Cuentas y Roles */}
+      <SeccionDesplegable
+        titulo="Cuentas Registradas"
+        subtitulo="Administra roles, estado de cuenta, restablecimiento de clave, asignaturas y cursos."
+        icono={Users}
+        badge={`${listaUsuarios.length} cuentas`}
+        abierta={pestanasAbiertas.cuentas}
+        onToggle={() => togglePestana('cuentas')}
       >
         <div
           style={{
             display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
+            justifyContent: 'flex-end',
             marginBottom: '14px'
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <Users size={20} color="#143a82" />
-            <h3 style={{ margin: 0, fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-              Cuentas Registradas ({listaUsuarios.length})
-            </h3>
-          </div>
-
           <button
             type="button"
             onClick={() => cargarTodo(colegioGestionId)}
@@ -1767,7 +1817,7 @@ export default function GestionUsuarios({
             );
           })}
         </div>
-      </div>
+      </SeccionDesplegable>
     </div>
   );
 }
