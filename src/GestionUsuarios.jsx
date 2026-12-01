@@ -14,6 +14,8 @@ import {
 } from './permisosConfig';
 import { TODAS_ASIGNATURAS_ESCRITAS } from './catalogoCurricularMineduc';
 
+const CLAVE_INICIAL_DEFAULT = 'evaluacionesatualcance';
+
 function parsearAsignaturas(raw = '') {
   if (!raw) return [];
   return String(raw)
@@ -122,7 +124,6 @@ export default function GestionUsuarios({
   const esSuperAdminGlobal =
     perfilActual?.email?.toLowerCase().trim() === 'juan.pabloesp97@gmail.com';
 
-  // Pestañas desplegables
   const [pestanasAbiertas, setPestanasAbiertas] = useState({
     global: false,
     permisos: false,
@@ -159,7 +160,7 @@ export default function GestionUsuarios({
 
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('evaluacionesatualcance');
+  const [password, setPassword] = useState(CLAVE_INICIAL_DEFAULT);
   const [asignaturasSeleccionadasForm, setAsignaturasSeleccionadasForm] = useState([
     'Matemática'
   ]);
@@ -231,7 +232,10 @@ export default function GestionUsuarios({
           .select('*')
           .eq('colegio_id', targetColegioId)
           .order('nombre'),
-        supabase.from('docente_cursos').select('*'),
+        supabase
+          .from('docente_cursos')
+          .select('*')
+          .eq('colegio_id', targetColegioId),
         supabase
           .from('roles_permisos')
           .select('*')
@@ -405,11 +409,12 @@ export default function GestionUsuarios({
 
   const crearNuevaCuenta = async (e) => {
     e.preventDefault();
-    if (!nombre.trim() || !email.trim() || !password.trim()) {
-      alert('Completa nombre, correo y contraseña inicial.');
+    const claveLimpia = password.trim() || CLAVE_INICIAL_DEFAULT;
+    if (!nombre.trim() || !email.trim()) {
+      alert('Completa nombre y correo.');
       return;
     }
-    if (password.trim().length < 6) {
+    if (claveLimpia.length < 6) {
       alert('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
@@ -438,11 +443,11 @@ export default function GestionUsuarios({
       const asignaturasTexto =
         asignaturasSeleccionadasForm.length > 0
           ? asignaturasSeleccionadasForm.join(', ')
-          : 'General';
+          : 'Matemática';
 
       const { data, error } = await tempClient.auth.signUp({
         email: email.trim(),
-        password: password.trim(),
+        password: claveLimpia,
         options: {
           data: {
             nombre: nombre.trim(),
@@ -469,7 +474,8 @@ export default function GestionUsuarios({
             establecimiento: colegioObjetivoObj.nombre,
             colegio_id: colegioGestionId,
             rol,
-            activo: true
+            activo: true,
+            clave_referencia: claveLimpia
           },
           { onConflict: 'id' }
         );
@@ -488,15 +494,13 @@ export default function GestionUsuarios({
             .from('docente_cursos')
             .upsert(filasCursos, { onConflict: 'docente_id,curso_id' });
         }
-      }
 
-      if (data?.user) {
         try {
           await supabase.functions.invoke('enviar-bienvenida', {
             body: {
               email: email.trim(),
               nombre: nombre.trim(),
-              password: password.trim(),
+              password: claveLimpia,
               rol,
               colegioNombre: colegioObjetivoObj?.nombre || 'Establecimiento'
             }
@@ -511,7 +515,7 @@ export default function GestionUsuarios({
       );
       setNombre('');
       setEmail('');
-      setPassword('evaluacionesatualcance');
+      setPassword(CLAVE_INICIAL_DEFAULT);
       setCursosSeleccionadosForm([]);
       await cargarTodo(colegioGestionId);
     } finally {
@@ -553,7 +557,7 @@ export default function GestionUsuarios({
     const siguientes = existe
       ? actuales.filter((x) => x !== asigItem)
       : [...actuales, asigItem];
-    const nuevoTexto = siguientes.length > 0 ? siguientes.join(', ') : 'General';
+    const nuevoTexto = siguientes.length > 0 ? siguientes.join(', ') : 'Matemática';
 
     const { error } = await supabase
       .from('perfiles')
@@ -609,10 +613,11 @@ export default function GestionUsuarios({
       alert('La nueva contraseña debe tener al menos 6 caracteres.');
       return;
     }
+    const claveTrim = nuevaClaveUsuario.trim();
     setGuardandoClaveUserId(userId);
     try {
       const { data, error } = await supabase.functions.invoke('admin-cambiar-clave', {
-        body: { userId, newPassword: nuevaClaveUsuario.trim() }
+        body: { userId, nuevaPassword: claveTrim, newPassword: claveTrim }
       });
       if (error || data?.error) {
         alert(
@@ -621,6 +626,13 @@ export default function GestionUsuarios({
         );
         return;
       }
+      await supabase
+        .from('perfiles')
+        .update({ clave_referencia: claveTrim })
+        .eq('id', userId);
+      setListaUsuarios((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, clave_referencia: claveTrim } : u))
+      );
       setEditandoClaveUserId(null);
       setNuevaClaveUsuario('');
       alert('Contraseña actualizada correctamente para el usuario.');
@@ -685,7 +697,6 @@ export default function GestionUsuarios({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* Pestaña 1: Panel Global (SuperAdmin) */}
       {esSuperAdminGlobal && (
         <SeccionDesplegable
           titulo="Panel Global — Establecimientos y Soporte"
@@ -898,7 +909,6 @@ export default function GestionUsuarios({
         </SeccionDesplegable>
       )}
 
-      {/* Pestaña 2: Matriz Editable de Permisos por Rol */}
       <SeccionDesplegable
         titulo={`Matriz de Permisos por Rol — ${colegioObjetivoObj.nombre}`}
         subtitulo="Configura qué acciones puede realizar cada rol dentro del establecimiento."
@@ -985,10 +995,12 @@ export default function GestionUsuarios({
               </tr>
             </thead>
             <tbody>
-              {FILAS_PERMISOS.map((grupo) => (
-                <React.Fragment key={grupo.categoria || grupo.key}>
-                  {Array.isArray(grupo.items) ? (
-                    <>
+              {FILAS_PERMISOS.map((fila, idx) => {
+                const mostrarCategoria =
+                  idx === 0 || FILAS_PERMISOS[idx - 1].categoria !== fila.categoria;
+                return (
+                  <React.Fragment key={fila.key}>
+                    {mostrarCategoria && (
                       <tr style={{ background: '#eff6ff' }}>
                         <td
                           colSpan={ROLES_META.length + 1}
@@ -1000,49 +1012,23 @@ export default function GestionUsuarios({
                             textTransform: 'uppercase'
                           }}
                         >
-                          {grupo.categoria}
+                          {fila.categoria}
                         </td>
                       </tr>
-                      {grupo.items.map((item) => (
-                        <tr key={item.key} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                          <td style={{ padding: '9px 12px', color: '#1e293b' }}>{item.label}</td>
-                          {ROLES_META.map((r) => {
-                            const bloqueado =
-                              r.id === 'admin' && item.key === 'gestionar_usuarios';
-                            const checked = Boolean(matrizPermisos[r.id]?.[item.key]);
-                            return (
-                              <td key={r.id} style={{ textAlign: 'center', padding: '9px 12px' }}>
-                                <input
-                                  type="checkbox"
-                                  checked={checked}
-                                  disabled={bloqueado}
-                                  onChange={() => togglePermiso(r.id, item.key)}
-                                  style={{
-                                    width: '16px',
-                                    height: '16px',
-                                    cursor: bloqueado ? 'not-allowed' : 'pointer'
-                                  }}
-                                />
-                              </td>
-                            );
-                          })}
-                        </tr>
-                      ))}
-                    </>
-                  ) : (
-                    <tr key={grupo.key} style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '9px 12px', color: '#1e293b' }}>{grupo.label}</td>
+                    )}
+                    <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '9px 12px', color: '#1e293b' }}>{fila.label}</td>
                       {ROLES_META.map((r) => {
                         const bloqueado =
-                          r.id === 'admin' && grupo.key === 'gestionar_usuarios';
-                        const checked = Boolean(matrizPermisos[r.id]?.[grupo.key]);
+                          r.id === 'admin' && fila.key === 'gestionar_usuarios';
+                        const checked = Boolean(matrizPermisos[r.id]?.[fila.key]);
                         return (
                           <td key={r.id} style={{ textAlign: 'center', padding: '9px 12px' }}>
                             <input
                               type="checkbox"
                               checked={checked}
                               disabled={bloqueado}
-                              onChange={() => togglePermiso(r.id, grupo.key)}
+                              onChange={() => togglePermiso(r.id, fila.key)}
                               style={{
                                 width: '16px',
                                 height: '16px',
@@ -1053,15 +1039,14 @@ export default function GestionUsuarios({
                         );
                       })}
                     </tr>
-                  )}
-                </React.Fragment>
-              ))}
+                  </React.Fragment>
+                );
+              })}
             </tbody>
           </table>
         </div>
       </SeccionDesplegable>
 
-      {/* Pestaña 3: Formulario Crear Cuenta */}
       <SeccionDesplegable
         titulo="Crear Nueva Cuenta"
         subtitulo="Al crear la cuenta se enviará automáticamente un correo de bienvenida desde AulaMétrica con sus credenciales."
@@ -1161,7 +1146,6 @@ export default function GestionUsuarios({
             ))}
           </select>
 
-          {/* Selector múltiple de Asignaturas */}
           <div style={{ position: 'relative' }}>
             <button
               type="button"
@@ -1239,7 +1223,6 @@ export default function GestionUsuarios({
             )}
           </div>
 
-          {/* Selector múltiple de Cursos */}
           <div style={{ position: 'relative' }}>
             <button
               type="button"
@@ -1350,7 +1333,6 @@ export default function GestionUsuarios({
         </form>
       </SeccionDesplegable>
 
-      {/* Pestaña 4: Listado de Cuentas y Roles */}
       <SeccionDesplegable
         titulo="Cuentas Registradas"
         subtitulo="Administra roles, estado de cuenta, restablecimiento de clave, asignaturas y cursos."
@@ -1645,7 +1627,6 @@ export default function GestionUsuarios({
                   </div>
                 )}
 
-                {/* Asignaturas y Cursos asignados */}
                 <div
                   style={{
                     display: 'flex',
@@ -1661,7 +1642,7 @@ export default function GestionUsuarios({
                   <div style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                     <BookOpen size={14} color="#2563eb" />
                     <strong>Asignaturas:</strong>
-                    <span>{asigsUsuario.length > 0 ? asigsUsuario.join(', ') : u.asignatura || 'General'}</span>
+                    <span>{asigsUsuario.length > 0 ? asigsUsuario.join(', ') : u.asignatura || 'Matemática'}</span>
                     <button
                       type="button"
                       onClick={() => {
