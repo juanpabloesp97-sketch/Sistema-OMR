@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import {
   UserPlus, Users, BookOpen, CheckCircle2, XCircle, GraduationCap,
   RefreshCw, ShieldCheck, Save, RotateCcw, Eye, EyeOff, Copy,
-  KeyRound, Mail, Trash2, ChevronDown, ChevronRight, X, Building2
+  KeyRound, Mail, Trash2, ChevronDown, ChevronRight, X, Building2, Palette
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -13,6 +13,11 @@ import {
   normalizarMatrizPermisos
 } from './permisosConfig';
 import { TODAS_ASIGNATURAS_ESCRITAS } from './catalogoCurricularMineduc';
+import {
+  PALETAS_COLEGIO,
+  COLOR_PREDETERMINADO,
+  normalizarColorHex
+} from './temasColegio';
 
 function parsearAsignaturas(raw = '') {
   if (!raw) return [];
@@ -124,6 +129,7 @@ export default function GestionUsuarios({
 
   const [pestanasAbiertas, setPestanasAbiertas] = useState({
     global: false,
+    apariencia: false,
     permisos: false,
     crear: true,
     cuentas: true
@@ -144,6 +150,10 @@ export default function GestionUsuarios({
   const [eliminandoColegio, setEliminandoColegio] = useState(false);
   const [ticketsSoporte, setTicketsSoporte] = useState([]);
   const [cargandoTickets, setCargandoTickets] = useState(false);
+
+  const [temaSeleccionadoId, setTemaSeleccionadoId] = useState('azul_institucional');
+  const [colorPersonalizado, setColorPersonalizado] = useState(COLOR_PREDETERMINADO);
+  const [guardandoApariencia, setGuardandoApariencia] = useState(false);
 
   const [listaUsuarios, setListaUsuarios] = useState([]);
   const [niveles, setNiveles] = useState([]);
@@ -187,16 +197,28 @@ export default function GestionUsuarios({
     cargarTodo(colegioGestionId);
   }, [colegioGestionId]);
 
+  const sincronizarEstadoApariencia = (colObj) => {
+    const temaId = colObj?.tema_id || 'azul_institucional';
+    const colorNorm = normalizarColorHex(colObj?.color_primario, COLOR_PREDETERMINADO);
+    setTemaSeleccionadoId(temaId);
+    setColorPersonalizado(colorNorm);
+  };
+
   const cargarTodo = async (targetColegioId = colegioGestionId) => {
     if (!supabase) return;
     setCargandoLista(true);
     try {
+      let colObjetivo = null;
+
       if (esSuperAdminGlobal) {
         const { data: cols } = await supabase
           .from('colegios')
           .select('*')
           .order('created_at', { ascending: true });
-        if (cols) setColegiosLista(cols);
+        if (cols) {
+          setColegiosLista(cols);
+          colObjetivo = cols.find((c) => c.id === targetColegioId) || null;
+        }
 
         setCargandoTickets(true);
         const { data: tks } = await supabase
@@ -207,6 +229,17 @@ export default function GestionUsuarios({
         if (tks) setTicketsSoporte(tks);
         setCargandoTickets(false);
       }
+
+      if (!colObjetivo) {
+        const { data: colSingle } = await supabase
+          .from('colegios')
+          .select('*')
+          .eq('id', targetColegioId)
+          .maybeSingle();
+        colObjetivo = colSingle || (colegioActual?.id === targetColegioId ? colegioActual : null);
+      }
+
+      sincronizarEstadoApariencia(colObjetivo);
 
       const [
         { data: users, error: errUsers },
@@ -263,6 +296,54 @@ export default function GestionUsuarios({
       }
     } finally {
       setCargandoLista(false);
+    }
+  };
+
+  const seleccionarPaleta = (paleta) => {
+    setTemaSeleccionadoId(paleta.id);
+    if (paleta.id !== 'personalizado') {
+      setColorPersonalizado(paleta.color);
+    }
+  };
+
+  const colorActivoPreview =
+    temaSeleccionadoId === 'personalizado'
+      ? normalizarColorHex(colorPersonalizado, COLOR_PREDETERMINADO)
+      : normalizarColorHex(
+          PALETAS_COLEGIO.find((p) => p.id === temaSeleccionadoId)?.color,
+          COLOR_PREDETERMINADO
+        );
+
+  const guardarAparienciaColegio = async () => {
+    if (!supabase || !colegioGestionId) return;
+    const colorFinal = normalizarColorHex(colorActivoPreview, COLOR_PREDETERMINADO);
+
+    setGuardandoApariencia(true);
+    try {
+      const { error } = await supabase
+        .from('colegios')
+        .update({
+          tema_id: temaSeleccionadoId,
+          color_primario: colorFinal
+        })
+        .eq('id', colegioGestionId);
+
+      if (error) {
+        alert('Error al guardar apariencia del colegio: ' + error.message);
+        return;
+      }
+
+      if (colegioGestionId === (perfilActual?.colegio_id || 'default')) {
+        document.documentElement.style.setProperty('--color-colegio', colorFinal);
+      }
+
+      if (onRecargarColegio) {
+        await onRecargarColegio();
+      }
+      await cargarTodo(colegioGestionId);
+      alert('Colores del establecimiento actualizados en la nube.');
+    } finally {
+      setGuardandoApariencia(false);
     }
   };
 
@@ -332,7 +413,9 @@ export default function GestionUsuarios({
         id: idLimpio,
         nombre: nombreLimpio,
         max_usuarios: Number(nuevoColegioMaxUsuarios) || 30,
-        activo: true
+        activo: true,
+        tema_id: 'azul_institucional',
+        color_primario: COLOR_PREDETERMINADO
       });
       if (error) {
         alert('Error al crear colegio: ' + error.message);
@@ -908,6 +991,182 @@ export default function GestionUsuarios({
           </div>
         </SeccionDesplegable>
       )}
+
+      {/* Pestaña Apariencia y Colores del Establecimiento */}
+      <SeccionDesplegable
+        titulo={`Colores del Establecimiento — ${colegioObjetivoObj.nombre}`}
+        subtitulo="Elige entre 10 paletas predefinidas o un color personalizado para botones, desplegables y tarjetas de curso/nivel."
+        icono={Palette}
+        badge={colorActivoPreview}
+        abierta={pestanasAbiertas.apariencia}
+        onToggle={() => togglePestana('apariencia')}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+              gap: '10px'
+            }}
+          >
+            {PALETAS_COLEGIO.map((paleta) => {
+              const activa = temaSeleccionadoId === paleta.id;
+              const muestraColor =
+                paleta.id === 'personalizado' ? colorActivoPreview : paleta.color;
+
+              return (
+                <button
+                  key={paleta.id}
+                  type="button"
+                  onClick={() => seleccionarPaleta(paleta)}
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '10px',
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: activa ? '2px solid #0f172a' : '1px solid #cbd5e1',
+                    background: activa ? '#f8fafc' : '#ffffff',
+                    cursor: 'pointer',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '22px',
+                      height: '22px',
+                      borderRadius: '999px',
+                      background: muestraColor,
+                      border: '1px solid rgba(15,23,42,0.2)',
+                      flexShrink: 0
+                    }}
+                  />
+                  <div style={{ overflow: 'hidden' }}>
+                    <div
+                      style={{
+                        fontSize: '12.5px',
+                        fontWeight: activa ? '800' : '600',
+                        color: '#0f172a',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                    >
+                      {paleta.nombre}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#64748b' }}>
+                      {paleta.id === 'personalizado' ? 'Elegir tono' : paleta.color}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {temaSeleccionadoId === 'personalizado' && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                flexWrap: 'wrap',
+                background: '#f8fafc',
+                padding: '12px 14px',
+                borderRadius: '10px',
+                border: '1px solid #e2e8f0'
+              }}
+            >
+              <label style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>
+                Color personalizado:
+              </label>
+              <input
+                type="color"
+                value={colorActivoPreview}
+                onChange={(e) => setColorPersonalizado(e.target.value)}
+                style={{ width: '46px', height: '34px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+              />
+              <input
+                type="text"
+                value={colorPersonalizado}
+                onChange={(e) => setColorPersonalizado(e.target.value)}
+                placeholder="#143a82"
+                style={{
+                  width: '120px',
+                  padding: '7px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontFamily: 'monospace',
+                  fontSize: '13px'
+                }}
+              />
+            </div>
+          )}
+
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '12px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '10px',
+              padding: '12px 16px'
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
+                Vista previa:
+              </span>
+              <span
+                style={{
+                  background: colorActivoPreview,
+                  color: '#ffffff',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12.5px',
+                  fontWeight: '700'
+                }}
+              >
+                Botón ejemplo
+              </span>
+              <span
+                style={{
+                  borderLeft: `4px solid ${colorActivoPreview}`,
+                  background: '#ffffff',
+                  border: '1px solid #e2e8f0',
+                  padding: '6px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12.5px',
+                  fontWeight: '700',
+                  color: '#0f172a'
+                }}
+              >
+                Tarjeta / Desplegable
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={guardandoApariencia}
+              onClick={guardarAparienciaColegio}
+              className="btn-colegio"
+              style={{
+                padding: '9px 16px',
+                fontWeight: '700',
+                fontSize: '13px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px'
+              }}
+            >
+              <Save size={15} />
+              {guardandoApariencia ? 'Guardando...' : 'Guardar Colores'}
+            </button>
+          </div>
+        </div>
+      </SeccionDesplegable>
 
       <SeccionDesplegable
         titulo={`Matriz de Permisos por Rol — ${colegioObjetivoObj.nombre}`}

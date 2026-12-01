@@ -26,6 +26,7 @@ import {
   obtenerPermisosRol
 } from './permisosConfig';
 import { obtenerAsignaturasPorNivel } from './catalogoCurricularMineduc';
+import { normalizarColorHex, COLOR_PREDETERMINADO } from './temasColegio';
 
 function parsearListaAsignaturas(raw = '') {
   if (!raw) return [];
@@ -126,6 +127,8 @@ export default function App() {
     nombre: 'Colegio / Liceo',
     max_usuarios: 50,
     activo: true,
+    tema_id: 'azul_institucional',
+    color_primario: COLOR_PREDETERMINADO,
     logo_url: null
   });
 
@@ -221,6 +224,14 @@ export default function App() {
     setBarraPct(porcentaje);
     setBarraDetalle(detalle);
   };
+
+  useEffect(() => {
+    const colorFinal = normalizarColorHex(
+      colegioActual?.color_primario,
+      COLOR_PREDETERMINADO
+    );
+    document.documentElement.style.setProperty('--color-colegio', colorFinal);
+  }, [colegioActual]);
 
   const estiloBotonOjo = {
     position: 'absolute',
@@ -2760,7 +2771,8 @@ export default function App() {
           <button
             type="submit"
             disabled={guardandoClave}
-            style={{ marginTop: '6px', background: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '8px', padding: '12px', fontWeight: '700', fontSize: '14px', cursor: guardandoClave ? 'wait' : 'pointer' }}
+            className="btn-colegio"
+            style={{ marginTop: '6px', padding: '12px', fontWeight: '700', fontSize: '14px', cursor: guardandoClave ? 'wait' : 'pointer' }}
           >
             {guardandoClave ? 'Guardando...' : 'Guardar Nueva Contraseña y Continuar'}
           </button>
@@ -2959,6 +2971,8 @@ export default function App() {
         onAbrirEvaluacion={(ev, cId) => abrirEvaluacion(ev, cId, cId ? 'curso' : 'nivel')}
         onAbrirSoporte={() => setSoporteAbierto((prev) => !prev)}
         profesor={profesor}
+        colegioActual={colegioActual}
+        logoEscuela={logoEscuela}
         permisos={permisosActivos}
         onCerrarSesion={cerrarSesion}
         aniosDisponibles={aniosDisponibles}
@@ -2971,7 +2985,7 @@ export default function App() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
             <div
               style={{
-                background: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%)',
+                background: 'var(--color-colegio)',
                 color: '#ffffff',
                 padding: '26px 28px',
                 borderRadius: '16px',
@@ -2999,7 +3013,7 @@ export default function App() {
                   onClick={() => iniciarNuevaEvaluacion()}
                   style={{
                     background: '#ffffff',
-                    color: '#1e3a8a',
+                    color: 'var(--color-colegio)',
                     border: 'none',
                     borderRadius: '10px',
                     padding: '12px 18px',
@@ -3019,7 +3033,7 @@ export default function App() {
 
             <div>
               <h2 style={{ margin: '0 0 12px 0', fontSize: '17px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <GraduationCap size={20} color="#2563eb" /> Niveles y Cursos Disponibles ({anioEscolarActivo})
+                <GraduationCap size={20} style={{ color: 'var(--color-colegio)' }} /> Niveles y Cursos Disponibles ({anioEscolarActivo})
               </h2>
 
               {niveles.length === 0 ? (
@@ -3038,6 +3052,7 @@ export default function App() {
                           setCursoActivoId('');
                           setVistaActiva('panel-nivel');
                         }}
+                        className="card-curso-colegio"
                         style={{
                           background: '#ffffff',
                           padding: '18px 20px',
@@ -3053,7 +3068,7 @@ export default function App() {
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                           <span style={{ fontWeight: '800', fontSize: '17px', color: '#0f172a' }}>{niv.nombre}</span>
-                          <span style={{ fontSize: '12px', fontWeight: '700', background: '#eff6ff', color: '#1d4ed8', padding: '3px 9px', borderRadius: '999px' }}>
+                          <span className="badge-curso-colegio" style={{ fontSize: '12px', fontWeight: '700', padding: '3px 9px', borderRadius: '999px' }}>
                             {cursosNiv.length} curso{cursosNiv.length === 1 ? '' : 's'}
                           </span>
                         </div>
@@ -3082,7 +3097,8 @@ export default function App() {
                   {puedeCrearEvaluaciones && (
                     <button
                       onClick={() => iniciarNuevaEvaluacion()}
-                      style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px', padding: '8px 14px', fontWeight: '700', fontSize: '13px', cursor: 'pointer' }}
+                      className="btn-colegio"
+                      style={{ padding: '8px 14px', fontWeight: '700', fontSize: '13px' }}
                     >
                       + Crear evaluación
                     </button>
@@ -3136,7 +3152,7 @@ export default function App() {
                             {etiquetaDestino} • {ev.asignatura} • {ev.num_preguntas} preguntas
                           </div>
                         </div>
-                        <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 12px', borderRadius: '8px', fontWeight: '700', fontSize: '12.5px' }}>
+                        <span className="badge-curso-colegio" style={{ padding: '6px 12px', borderRadius: '8px', fontWeight: '700', fontSize: '12.5px' }}>
                           {deSuAula || puedeEditarEvalActual ? 'Gestionar →' : 'Ver Resultados →'}
                         </span>
                       </div>
@@ -3152,7 +3168,7 @@ export default function App() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
               <div>
-                <div style={{ fontSize: '12px', fontWeight: '700', color: '#2563eb', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--color-colegio)', textTransform: 'uppercase' }}>
                   Nivel Escolar • Año {anioEscolarActivo}
                 </div>
                 <h1 style={{ margin: '2px 0 0 0', fontSize: '24px', color: '#0f172a' }}>
@@ -3163,9 +3179,9 @@ export default function App() {
               {puedeCrearEvaluaciones && (
                 <button
                   onClick={() => iniciarNuevaEvaluacion('', nivelActivoId)}
+                  className="btn-colegio"
                   style={{
-                    background: '#2563eb', color: '#ffffff', border: 'none', borderRadius: '9px',
-                    padding: '10px 16px', fontWeight: '700', fontSize: '13.5px', cursor: 'pointer',
+                    padding: '10px 16px', fontWeight: '700', fontSize: '13.5px',
                     display: 'flex', alignItems: 'center', gap: '7px'
                   }}
                 >
@@ -3190,6 +3206,7 @@ export default function App() {
                         setModoResultadosNivel(false);
                         setVistaActiva('panel-curso');
                       }}
+                      className="card-curso-colegio"
                       style={{
                         background: '#ffffff',
                         padding: '22px',
@@ -3204,10 +3221,10 @@ export default function App() {
                       }}
                     >
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                        <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <GraduationCap size={22} color="#2563eb" />
+                        <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'var(--color-colegio-suave)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <GraduationCap size={22} style={{ color: 'var(--color-colegio)' }} />
                         </div>
-                        <span style={{ fontSize: '12px', fontWeight: '700', background: '#f1f5f9', color: '#475569', padding: '4px 10px', borderRadius: '999px' }}>
+                        <span className="badge-curso-colegio" style={{ fontSize: '12px', fontWeight: '700', padding: '4px 10px', borderRadius: '999px' }}>
                           {cantEvalsCurso} eval.
                         </span>
                       </div>
@@ -3223,12 +3240,12 @@ export default function App() {
 
               <div
                 onClick={() => setModoResultadosNivel(!modoResultadosNivel)}
+                className="card-curso-colegio"
                 style={{
-                  background: modoResultadosNivel ? '#1e3a8a' : 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                  background: modoResultadosNivel ? 'var(--color-colegio)' : '#ffffff',
                   color: modoResultadosNivel ? '#ffffff' : '#0f172a',
                   padding: '22px',
                   borderRadius: '14px',
-                  border: '2px solid #3b82f6',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
@@ -3237,10 +3254,10 @@ export default function App() {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: modoResultadosNivel ? 'rgba(255,255,255,0.15)' : '#2563eb', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: modoResultadosNivel ? 'rgba(255,255,255,0.2)' : 'var(--color-colegio)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                     <BarChart3 size={22} color="#ffffff" />
                   </div>
-                  <span style={{ fontSize: '11.5px', fontWeight: '700', background: modoResultadosNivel ? 'rgba(255,255,255,0.2)' : '#bfdbfe', color: modoResultadosNivel ? '#ffffff' : '#1e40af', padding: '4px 10px', borderRadius: '999px' }}>
+                  <span className="badge-curso-colegio" style={{ fontSize: '11.5px', fontWeight: '700', padding: '4px 10px', borderRadius: '999px' }}>
                     Nivel Completo
                   </span>
                 </div>
@@ -3254,7 +3271,7 @@ export default function App() {
             </div>
 
             {modoResultadosNivel && (
-              <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #cbd5e1', marginTop: '6px' }}>
+              <div className="acordeon-colegio" style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #cbd5e1', marginTop: '6px' }}>
                 <h3 style={{ margin: '0 0 12px 0', fontSize: '16px', color: '#0f172a' }}>
                   Evaluaciones Aplicadas a {nivelActualObj?.nombre} ({anioEscolarActivo})
                 </h3>
@@ -3286,7 +3303,7 @@ export default function App() {
                                 {ev.asignatura} • {ev.num_preguntas} preguntas {!deSuAula && `• Prof. ${ev.docente_nombre || 'Docente'}`}
                               </div>
                             </div>
-                            <span style={{ color: '#2563eb', fontWeight: '700', fontSize: '13px' }}>
+                            <span style={{ color: 'var(--color-colegio)', fontWeight: '700', fontSize: '13px' }}>
                               Ver Resultados del Nivel →
                             </span>
                           </div>
@@ -3314,7 +3331,7 @@ export default function App() {
                 <ArrowLeft size={16} /> Volver a {nivelActualObj?.nombre || 'Nivel'}
               </button>
               <div>
-                <div style={{ fontSize: '12px', fontWeight: '700', color: '#2563eb', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--color-colegio)', textTransform: 'uppercase' }}>
                   {nivelActualObj?.nombre} • Año {anioEscolarActivo}
                 </div>
                 <h1 style={{ margin: 0, fontSize: '24px', color: '#0f172a' }}>
@@ -3326,6 +3343,7 @@ export default function App() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>
               <div
                 onClick={() => setVistaActiva('visor-curso')}
+                className="card-curso-colegio"
                 style={{
                   background: '#ffffff', padding: '24px', borderRadius: '14px',
                   border: '1px solid #cbd5e1', cursor: 'pointer',
@@ -3349,11 +3367,11 @@ export default function App() {
                 </div>
               </div>
 
-              <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div className="card-curso-colegio" style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #cbd5e1', display: 'flex', flexDirection: 'column', gap: '16px' }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{ width: '46px', height: '46px', borderRadius: '12px', background: '#eff6ff', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <FolderOpen size={24} color="#2563eb" />
+                    <div style={{ width: '46px', height: '46px', borderRadius: '12px', background: 'var(--color-colegio-suave)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <FolderOpen size={24} style={{ color: 'var(--color-colegio)' }} />
                     </div>
                     <div>
                       <h2 style={{ margin: 0, fontSize: '19px', color: '#0f172a' }}>Evaluaciones</h2>
@@ -3365,9 +3383,9 @@ export default function App() {
                   {puedeCrearEvaluaciones && (
                     <button
                       onClick={() => iniciarNuevaEvaluacion(cursoActivoId, nivelActivoId)}
+                      className="btn-colegio"
                       style={{
-                        background: '#2563eb', color: '#fff', border: 'none', borderRadius: '8px',
-                        padding: '8px 12px', fontSize: '12.5px', fontWeight: '700', cursor: 'pointer',
+                        padding: '8px 12px', fontSize: '12.5px', fontWeight: '700',
                         display: 'flex', alignItems: 'center', gap: '5px'
                       }}
                     >
@@ -3407,7 +3425,7 @@ export default function App() {
                                 {ev.asignatura} • {ev.num_preguntas} preg. {!deSuAula && `• Prof. ${ev.docente_nombre || 'Docente'}`}
                               </div>
                             </div>
-                            <span style={{ color: '#2563eb', fontWeight: '700', fontSize: '13px' }}>Entrar →</span>
+                            <span style={{ color: 'var(--color-colegio)', fontWeight: '700', fontSize: '13px' }}>Entrar →</span>
                           </div>
                         );
                       })}
@@ -3422,7 +3440,7 @@ export default function App() {
         {vistaActiva === 'perfil' && (
           <div style={{ background: '#ffffff', padding: '24px', borderRadius: '12px', border: '1px solid #e2e8f0', maxWidth: '600px' }}>
             <h2 style={{ margin: '0 0 16px 0', fontSize: '20px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <User size={24} color="#2563eb" />
+              <User size={24} style={{ color: 'var(--color-colegio)' }} />
               Mi Perfil
             </h2>
 
@@ -3451,10 +3469,8 @@ export default function App() {
                     asignaturasPerfilUsuario.map((asig) => (
                       <span
                         key={asig}
+                        className="badge-curso-colegio"
                         style={{
-                          background: '#eff6ff',
-                          color: '#1e3a8a',
-                          border: '1px solid #bfdbfe',
                           borderRadius: '999px',
                           padding: '4px 10px',
                           fontSize: '12px',
@@ -3481,9 +3497,9 @@ export default function App() {
                     alert('Perfil actualizado correctamente.');
                   }
                 }}
+                className="btn-colegio"
                 style={{
-                  marginTop: '8px', background: '#2563eb', color: 'white', border: 'none',
-                  borderRadius: '8px', padding: '12px', fontWeight: '700', cursor: 'pointer',
+                  marginTop: '8px', padding: '12px', fontWeight: '700',
                   display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
                 }}
               >
@@ -3493,7 +3509,7 @@ export default function App() {
 
             <div style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ImageIcon size={18} color="#2563eb" />
+                <ImageIcon size={18} style={{ color: 'var(--color-colegio)' }} />
                 Logo Institucional Compartido ({colegioActual?.nombre || 'Establecimiento'})
               </h3>
               <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
@@ -3527,10 +3543,8 @@ export default function App() {
                 {puedeAdministrarLogoInstitucional && (
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     <label
+                      className="badge-curso-colegio"
                       style={{
-                        background: guardandoLogo ? '#e2e8f0' : '#eff6ff',
-                        color: '#1d4ed8',
-                        border: '1px solid #93c5fd',
                         borderRadius: '8px',
                         padding: '9px 14px',
                         fontSize: '13px',
@@ -3789,7 +3803,7 @@ export default function App() {
 
                 {permisosActivos?.compartir_importar_pautas && (
                   <div style={{ display: 'flex', alignItems: 'center', paddingTop: '20px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '600', color: '#1e3a8a' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '600', color: 'var(--color-colegio)' }}>
                       <input
                         type="checkbox"
                         checked={Boolean(config.compartida)}
@@ -3812,10 +3826,10 @@ export default function App() {
 
             <button
               onClick={() => guardarEvaluacionNube(false)}
+              className="btn-colegio"
               style={{
-                width: '100%', padding: '14px', borderRadius: '10px', border: 'none',
-                background: '#16a34a', color: 'white', fontSize: '16px', fontWeight: '700',
-                cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
+                width: '100%', padding: '14px', fontSize: '16px', fontWeight: '700',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
               }}
             >
               <Cloud size={20} />
@@ -3894,7 +3908,7 @@ export default function App() {
                     <ArrowLeft size={15} /> Volver
                   </button>
                   <div>
-                    <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#2563eb', textTransform: 'uppercase' }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: '700', color: 'var(--color-colegio)', textTransform: 'uppercase' }}>
                       {contextoAperturaEval === 'curso' && cursoActualObj
                         ? `Vista Exclusiva Curso: ${cursoActualObj.nombre}`
                         : `Vista Nivel Completo: ${nivelActivoNombre}`} • {config.asignatura} • Año {anioEscolarActivo}
@@ -3905,15 +3919,15 @@ export default function App() {
 
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                   {contextoAperturaEval === 'nivel' && cursosDelNivelActivo.length > 0 && (
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '8px', padding: '5px 10px' }}>
-                      <Filter size={14} color="#1d4ed8" />
+                    <div className="badge-curso-colegio" style={{ display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '8px', padding: '5px 10px' }}>
+                      <Filter size={14} />
                       <select
                         value={filtroCursoEnNivel}
                         onChange={(e) => {
                           setFiltroCursoEnNivel(e.target.value);
                           setEscaneosSeleccionados([]);
                         }}
-                        style={{ border: 'none', background: 'transparent', fontSize: '13px', fontWeight: '700', color: '#1e40af', cursor: 'pointer', outline: 'none' }}
+                        style={{ border: 'none', background: 'transparent', fontSize: '13px', fontWeight: '700', color: 'inherit', cursor: 'pointer', outline: 'none' }}
                       >
                         <option value="TODOS">Todos los cursos ({nivelActivoNombre})</option>
                         {cursosDelNivelActivo.map((c) => (
@@ -3927,10 +3941,10 @@ export default function App() {
 
                   <button
                     onClick={() => imprimirHojasPDF(estudiantesActivos, cursoFiltroObj ? `_${cursoFiltroObj.nombre.replace(/\s+/g, '_')}` : '')}
+                    className="btn-colegio"
                     style={{
                       display: 'flex', alignItems: 'center', gap: '6px',
-                      padding: '8px 12px', borderRadius: '8px', border: '1px solid #2563eb',
-                      background: '#eff6ff', color: '#1d4ed8', fontWeight: '700', cursor: 'pointer', fontSize: '13px'
+                      padding: '8px 12px', fontWeight: '700', fontSize: '13px'
                     }}
                   >
                     <Printer size={15} />
@@ -4000,7 +4014,7 @@ export default function App() {
                     style={{
                       display: 'flex', alignItems: 'center', gap: '6px', padding: '9px 14px',
                       borderRadius: '8px', border: 'none', cursor: 'pointer', fontWeight: '600', fontSize: '13px',
-                      background: activo ? '#0f172a' : '#e2e8f0',
+                      background: activo ? 'var(--color-colegio)' : '#e2e8f0',
                       color: activo ? '#ffffff' : '#334155'
                     }}
                   >
@@ -4021,6 +4035,7 @@ export default function App() {
                   <>
                     <div
                       onClick={() => setMostrarPendientesDetalle(!mostrarPendientesDetalle)}
+                      className="card-curso-colegio"
                       style={{
                         background: '#ffffff', padding: '24px', borderRadius: '14px',
                         border: '2px solid #cbd5e1', cursor: 'pointer',
@@ -4036,7 +4051,7 @@ export default function App() {
                               cx="56"
                               cy="56"
                               r={radio}
-                              stroke={porcentajeAvance === 100 ? '#16a34a' : '#2563eb'}
+                              stroke={porcentajeAvance === 100 ? '#16a34a' : 'var(--color-colegio)'}
                               strokeWidth="12"
                               strokeDasharray={circunferencia}
                               strokeDashoffset={trazoCompletado}
@@ -4050,7 +4065,7 @@ export default function App() {
                         </div>
 
                         <div>
-                          <div style={{ fontSize: '12px', fontWeight: '700', color: '#2563eb', textTransform: 'uppercase' }}>
+                          <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--color-colegio)', textTransform: 'uppercase' }}>
                             Cobertura {cursoFiltroObj ? `(${cursoFiltroObj.nombre})` : `(Nivel ${nivelActivoNombre})`}
                           </div>
                           <h3 style={{ margin: '4px 0', fontSize: '20px', color: '#0f172a' }}>
@@ -4084,7 +4099,7 @@ export default function App() {
                     </div>
 
                     {mostrarPendientesDetalle && (
-                      <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '20px' }}>
+                      <div className="acordeon-colegio" style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '20px' }}>
                         <div>
                           <h4 style={{ margin: '0 0 12px 0', fontSize: '16px', display: 'flex', alignItems: 'center', gap: '8px', color: '#c2410c' }}>
                             <AlertCircle size={18} />
@@ -4122,7 +4137,8 @@ export default function App() {
                                       )}
                                       <button
                                         onClick={() => imprimirHojasPDF([est], `_${est.rut}`)}
-                                        style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '5px 10px', cursor: 'pointer', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                        className="badge-curso-colegio"
+                                        style={{ borderRadius: '6px', padding: '5px 10px', cursor: 'pointer', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                                       >
                                         <FileDown size={14} /> Hoja
                                       </button>
@@ -4177,7 +4193,7 @@ export default function App() {
                       <span>Logo institucional: <strong>{logoEscuela ? 'Activo (Compartido B/N)' : 'Sin logo'}</strong></span>
                       {puedeAdministrarLogoInstitucional && (
                         <>
-                          <label style={{ color: '#2563eb', fontWeight: '700', cursor: guardandoLogo ? 'wait' : 'pointer', textDecoration: 'underline' }}>
+                          <label style={{ color: 'var(--color-colegio)', fontWeight: '700', cursor: guardandoLogo ? 'wait' : 'pointer', textDecoration: 'underline' }}>
                             {guardandoLogo ? 'Guardando...' : logoEscuela ? 'Cambiar logo escuela' : '+ Subir logo escuela'}
                             <input type="file" accept="image/*" disabled={guardandoLogo} onChange={manejarSubidaLogo} style={{ display: 'none' }} />
                           </label>
@@ -4207,13 +4223,13 @@ export default function App() {
                       <FileDown size={18} /> Descargar PDF ({estudiantesVisiblesEval.filter((e) => seleccionadosImprimir.includes(e.rut)).length})
                     </button>
 
-                    <div style={{ display: 'inline-flex', alignItems: 'center', border: '1px solid #93c5fd', borderRadius: '8px', overflow: 'hidden', background: '#eff6ff' }}>
+                    <div className="badge-curso-colegio" style={{ display: 'inline-flex', alignItems: 'center', borderRadius: '8px', overflow: 'hidden' }}>
                       <button
                         type="button"
                         onClick={() => imprimirHojasBlancasPDF(cantidadHojasBlancas)}
                         style={{
                           background: 'transparent',
-                          color: '#1e3a8a',
+                          color: 'inherit',
                           border: 'none',
                           padding: '10px 14px',
                           fontWeight: '700',
@@ -4228,7 +4244,7 @@ export default function App() {
                         Descargar hoja en blanco ({cantidadHojasBlancas})
                       </button>
 
-                      <div style={{ display: 'flex', alignItems: 'center', borderLeft: '1px solid #93c5fd', background: '#ffffff', padding: '0 6px', gap: '4px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', borderLeft: '1px solid var(--color-colegio-borde)', background: '#ffffff', padding: '0 6px', gap: '4px' }}>
                         <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', minWidth: '16px', textAlign: 'center' }}>
                           {cantidadHojasBlancas}
                         </span>
@@ -4237,7 +4253,7 @@ export default function App() {
                             type="button"
                             onClick={() => setCantidadHojasBlancas((prev) => Math.min(6, prev + 1))}
                             title="Aumentar cantidad (máx. 6)"
-                            style={{ background: 'transparent', border: 'none', padding: '1px 2px', cursor: 'pointer', color: '#1e3a8a', display: 'flex', alignItems: 'center' }}
+                            style={{ background: 'transparent', border: 'none', padding: '1px 2px', cursor: 'pointer', color: 'var(--color-colegio)', display: 'flex', alignItems: 'center' }}
                           >
                             <ChevronUp size={13} />
                           </button>
@@ -4245,7 +4261,7 @@ export default function App() {
                             type="button"
                             onClick={() => setCantidadHojasBlancas((prev) => Math.max(1, prev - 1))}
                             title="Disminuir cantidad (mín. 1)"
-                            style={{ background: 'transparent', border: 'none', padding: '1px 2px', cursor: 'pointer', color: '#1e3a8a', display: 'flex', alignItems: 'center' }}
+                            style={{ background: 'transparent', border: 'none', padding: '1px 2px', cursor: 'pointer', color: 'var(--color-colegio)', display: 'flex', alignItems: 'center' }}
                           >
                             <ChevronDown size={13} />
                           </button>
@@ -4259,7 +4275,7 @@ export default function App() {
                   <form onSubmit={agregarEstudianteAEvaluacion} style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '16px' }}>
                     <input type="text" placeholder="RUT alumno nuevo" value={rutExtra} onChange={(e) => setRutExtra(e.target.value)} style={{ width: '170px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} />
                     <input type="text" placeholder="Nombre completo" value={nombreExtra} onChange={(e) => setNombreExtra(e.target.value)} style={{ flex: 1, minWidth: '200px', padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }} />
-                    <button type="submit" style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '8px 14px', cursor: 'pointer', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button type="submit" className="btn-colegio" style={{ padding: '8px 14px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <UserPlus size={16} /> Agregar al Curso
                     </button>
                   </form>
@@ -4279,7 +4295,7 @@ export default function App() {
                           style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}
                         >
                           {estudiantesVisiblesEval.length > 0 && estudiantesVisiblesEval.every((e) => seleccionadosImprimir.includes(e.rut))
-                            ? <CheckSquare size={18} color="#2563eb" />
+                            ? <CheckSquare size={18} style={{ color: 'var(--color-colegio)' }} />
                             : <Square size={18} color="#64748b" />}
                         </button>
                       </th>
@@ -4300,7 +4316,7 @@ export default function App() {
                         <tr key={est.rut} style={{ borderBottom: '1px solid #f1f5f9', opacity: esEximido ? 0.65 : 1 }}>
                           <td style={{ padding: '8px 10px', textAlign: 'center' }}>
                             <button onClick={() => setSeleccionadosImprimir((prev) => prev.includes(est.rut) ? prev.filter((r) => r !== est.rut) : [...prev, est.rut])} style={{ background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                              {marcado ? <CheckSquare size={17} color="#2563eb" /> : <Square size={17} color="#94a3b8" />}
+                              {marcado ? <CheckSquare size={17} style={{ color: 'var(--color-colegio)' }} /> : <Square size={17} color="#94a3b8" />}
                             </button>
                           </td>
                           <td style={{ padding: '8px 10px', fontFamily: 'monospace' }}>{est.rut}</td>
@@ -4376,12 +4392,12 @@ export default function App() {
                   </button>
 
                   <label
+                    className="btn-colegio"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
                       gap: '9px',
-                      background: procesando ? '#94a3b8' : '#2563eb',
-                      color: '#ffffff',
+                      background: procesando ? '#94a3b8' : 'var(--color-colegio)',
                       padding: '12px 18px',
                       borderRadius: '10px',
                       cursor: procesando ? 'wait' : 'pointer',
@@ -4427,9 +4443,9 @@ export default function App() {
                   <button
                     onClick={() => guardarEvaluacionNube(false)}
                     disabled={recalculando}
+                    className="btn-colegio"
                     style={{
-                      background: '#0284c7', color: 'white', border: 'none', borderRadius: '8px',
-                      padding: '12px', fontWeight: '700', cursor: 'pointer',
+                      padding: '12px', fontWeight: '700',
                       display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
                     }}
                   >
@@ -4534,15 +4550,17 @@ export default function App() {
                 />
 
                 {/* SECCIÓN DESPLEGABLE: HOJAS CORREGIDAS PARA DEVOLUCIÓN */}
-                <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+                <div className="acordeon-colegio" style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
                   <button
                     type="button"
                     onClick={() => setHojasDevolucionAbierto((prev) => !prev)}
+                    className={hojasDevolucionAbierto ? 'acordeon-colegio-header-abierto' : ''}
                     style={{
                       width: '100%',
                       background: 'transparent',
                       border: 'none',
-                      padding: 0,
+                      borderRadius: '10px',
+                      padding: hojasDevolucionAbierto ? '10px 12px' : 0,
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
@@ -4553,14 +4571,14 @@ export default function App() {
                   >
                     <div>
                       <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <Eye size={18} color="#2563eb" />
+                        <Eye size={18} style={{ color: 'var(--color-colegio)' }} />
                         Hojas Corregidas para Devolución a Estudiantes ({resultadosVisiblesEval.length})
                       </h3>
                       <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
                         Descarga individual o masiva en PDF y gestión de escaneos • Haz clic para {hojasDevolucionAbierto ? 'contraer' : 'desplegar'}
                       </p>
                     </div>
-                    <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
+                    <span className="acordeon-colegio-badge" style={{ padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
                       {hojasDevolucionAbierto ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
                       {hojasDevolucionAbierto ? 'Ocultar' : 'Desplegar'}
                     </span>
@@ -4572,10 +4590,11 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => alternarOrdenHojasCorregidas('apellido')}
+                          className={ordenHojasCorregidas.col === 'apellido' ? 'badge-curso-colegio' : ''}
                           style={{
-                            background: ordenHojasCorregidas.col === 'apellido' ? '#eff6ff' : '#ffffff',
-                            color: ordenHojasCorregidas.col === 'apellido' ? '#1d4ed8' : '#334155',
-                            border: `1px solid ${ordenHojasCorregidas.col === 'apellido' ? '#93c5fd' : '#cbd5e1'}`,
+                            background: ordenHojasCorregidas.col === 'apellido' ? undefined : '#ffffff',
+                            color: ordenHojasCorregidas.col === 'apellido' ? undefined : '#334155',
+                            border: ordenHojasCorregidas.col === 'apellido' ? undefined : '1px solid #cbd5e1',
                             borderRadius: '8px',
                             padding: '8px 12px',
                             fontSize: '12.5px',
@@ -4589,10 +4608,11 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => alternarOrdenHojasCorregidas('nota')}
+                          className={ordenHojasCorregidas.col === 'nota' ? 'badge-curso-colegio' : ''}
                           style={{
-                            background: ordenHojasCorregidas.col === 'nota' ? '#eff6ff' : '#ffffff',
-                            color: ordenHojasCorregidas.col === 'nota' ? '#1d4ed8' : '#334155',
-                            border: `1px solid ${ordenHojasCorregidas.col === 'nota' ? '#93c5fd' : '#cbd5e1'}`,
+                            background: ordenHojasCorregidas.col === 'nota' ? undefined : '#ffffff',
+                            color: ordenHojasCorregidas.col === 'nota' ? undefined : '#334155',
+                            border: ordenHojasCorregidas.col === 'nota' ? undefined : '1px solid #cbd5e1',
                             borderRadius: '8px',
                             padding: '8px 12px',
                             fontSize: '12.5px',
@@ -4766,7 +4786,8 @@ export default function App() {
                                     <td style={{ padding: '9px 10px', textAlign: 'right', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
                                       <button
                                         onClick={() => descargarHojasCorregidasPDF([res], `_${res.rut}`)}
-                                        style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe', borderRadius: '6px', padding: '5px 10px', cursor: 'pointer', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                        className="badge-curso-colegio"
+                                        style={{ borderRadius: '6px', padding: '5px 10px', cursor: 'pointer', fontSize: '12px', fontWeight: '600', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                                       >
                                         <FileDown size={14} /> PDF Alumno
                                       </button>
@@ -4888,10 +4909,8 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => setMostrarFormNuevoAlumnoModal((prev) => !prev)}
+                          className="badge-curso-colegio"
                           style={{
-                            background: mostrarFormNuevoAlumnoModal ? '#e2e8f0' : '#eff6ff',
-                            color: mostrarFormNuevoAlumnoModal ? '#0f172a' : '#1d4ed8',
-                            border: '1px solid #93c5fd',
                             borderRadius: '8px',
                             padding: '6px 11px',
                             fontSize: '12px',
@@ -4921,7 +4940,7 @@ export default function App() {
                           gap: '10px'
                         }}
                       >
-                        <div style={{ fontSize: '12.5px', fontWeight: '800', color: '#1e3a8a' }}>
+                        <div style={{ fontSize: '12.5px', fontWeight: '800', color: 'var(--color-colegio)' }}>
                           Nuevo Estudiante (se agregará a la nómina y al cálculo de notas)
                         </div>
 
@@ -4973,16 +4992,12 @@ export default function App() {
                         <button
                           type="submit"
                           disabled={creandoAlumnoYAsignando}
+                          className="btn-colegio"
                           style={{
                             width: '100%',
-                            background: '#2563eb',
-                            color: '#ffffff',
-                            border: 'none',
-                            borderRadius: '9px',
                             padding: '10px 14px',
                             fontSize: '13.5px',
                             fontWeight: '700',
-                            cursor: creandoAlumnoYAsignando ? 'wait' : 'pointer',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',

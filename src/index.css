@@ -44,3 +44,48 @@ input {
   background-color: #ffffff !important;
   color: #0f172a !important;
 }
+:root {
+  --color-colegio: #143a82;
+  --color-colegio-suave: color-mix(in srgb, var(--color-colegio) 8%, #ffffff);
+  --color-colegio-borde: color-mix(in srgb, var(--color-colegio) 30%, #ffffff);
+}
+
+.btn-colegio {
+  background-color: var(--color-colegio);
+  color: #ffffff;
+  border: 1px solid var(--color-colegio);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.btn-colegio:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.acordeon-colegio {
+  border-left: 4px solid var(--color-colegio);
+}
+
+.acordeon-colegio-header-abierto {
+  background-color: var(--color-colegio-suave);
+  border-bottom: 1px solid var(--color-colegio-borde);
+}
+
+.acordeon-colegio-badge {
+  color: var(--color-colegio);
+  background-color: var(--color-colegio-suave);
+  border: 1px solid var(--color-colegio-borde);
+}
+
+.card-curso-colegio {
+  border-top: 4px solid var(--color-colegio);
+  border-color: var(--color-colegio-borde);
+  border-top-width: 4px;
+  border-top-color: var(--color-colegio);
+}
+
+.badge-curso-colegio {
+  color: var(--color-colegio);
+  background-color: var(--color-colegio-suave);
+  border: 1px solid var(--color-colegio-borde);
+}

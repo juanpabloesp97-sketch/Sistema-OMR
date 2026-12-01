@@ -40,6 +40,8 @@ export default function Sidebar({
   onAbrirEvaluacion,
   onAbrirSoporte,
   profesor,
+  colegioActual,
+  logoColorColegio,
   permisos = {},
   onCerrarSesion,
   aniosDisponibles = [2026],
@@ -50,6 +52,13 @@ export default function Sidebar({
   const [menuCursosAbierto, setMenuCursosAbierto] = useState(false);
   const [nivelesAbiertos, setNivelesAbiertos] = useState({});
   const [cursosAbiertos, setCursosAbiertos] = useState({});
+  const [errorLogoColegio, setErrorLogoColegio] = useState(false);
+
+  const logoColegioSrc =
+    logoColorColegio ||
+    colegioActual?.logo_color_url ||
+    colegioActual?.logo_url ||
+    null;
 
   const toggleNivel = (e, nivelId) => {
     e.stopPropagation();
@@ -127,14 +136,14 @@ export default function Sidebar({
           >
             <IsotipoAulaMetrica size={42} />
             <div style={{ overflow: 'hidden' }}>
-              <div style={{ fontWeight: '900', fontSize: '19px', color: '#143a82', lineHeight: 1.1, letterSpacing: '-0.02em' }}>
+              <div style={{ fontWeight: '900', fontSize: '19px', color: 'var(--color-colegio)', lineHeight: 1.1, letterSpacing: '-0.02em' }}>
                 AulaMétrica
               </div>
               <div
-                title={profesor?.establecimiento || 'Gestión Escolar'}
+                title={colegioActual?.nombre || profesor?.establecimiento || 'Gestión Escolar'}
                 style={{ fontSize: '11.5px', fontWeight: '600', color: '#2563eb', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '3px' }}
               >
-                {profesor?.establecimiento || 'Gestión Escolar'}
+                {colegioActual?.nombre || profesor?.establecimiento || 'Gestión Escolar'}
               </div>
             </div>
           </div>
@@ -157,6 +166,32 @@ export default function Sidebar({
           {colapsado ? <Menu size={18} /> : <X size={18} />}
         </button>
       </div>
+
+      {/* Logo a color del colegio en Sidebar */}
+      {!colapsado && logoColegioSrc && !errorLogoColegio && (
+        <div
+          style={{
+            padding: '8px 14px',
+            background: '#ffffff',
+            borderBottom: '1px solid #e2e8f0',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0
+          }}
+        >
+          <img
+            src={logoColegioSrc}
+            alt={colegioActual?.nombre || profesor?.establecimiento || 'Logo colegio'}
+            onError={() => setErrorLogoColegio(true)}
+            style={{
+              maxHeight: '36px',
+              maxWidth: '180px',
+              objectFit: 'contain'
+            }}
+          />
+        </div>
+      )}
 
       {/* Selector Global de Año Escolar */}
       {!colapsado && (
@@ -419,7 +454,7 @@ export default function Sidebar({
                                         }}
                                         title={ev.titulo}
                                       >
-                                        - {ev.titulo}
+- {ev.titulo}
                                       </button>
                                     ))}
                                   </div>
