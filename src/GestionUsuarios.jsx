@@ -412,32 +412,33 @@ export default function GestionUsuarios({
     rolUsuario,
     nombreColegio
   }) => {
-    if (!supabase || !emailDestino) {
-      return { ok: false, error: 'Cliente de Supabase o correo no disponible.' };
+    const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
+    const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    if (!supabaseUrl || !supabaseAnonKey || !emailDestino) {
+      return { ok: false, error: 'Falta configuración de Supabase o correo.' };
     }
 
     try {
-      const { data, error } = await supabase.functions.invoke('enviar-bienvenida', {
-        body: {
+      const resp = await fetch(`${supabaseUrl}/functions/v1/enviar-bienvenida`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=UTF-8',
+          apikey: supabaseAnonKey
+        },
+        body: JSON.stringify({
           email: String(emailDestino).trim(),
           nombre: String(nombreUsuario || '').trim(),
           password: String(claveInicial || '').trim(),
           rol: String(rolUsuario || 'docente').trim(),
           colegioNombre: String(nombreColegio || 'Establecimiento').trim()
-        }
+        })
       });
 
-      if (error) {
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok === false) {
         return {
           ok: false,
-          error: error.message || 'No se pudo conectar con la Edge Function enviar-bienvenida.'
-        };
-      }
-
-      if (data && data.ok === false) {
-        return {
-          ok: false,
-          error: String(data.error || 'Resend rechazó el envío del correo.')
+          error: String(data?.error || `HTTP ${resp.status}`)
         };
       }
 
@@ -445,7 +446,7 @@ export default function GestionUsuarios({
     } catch (err) {
       return {
         ok: false,
-        error: err instanceof Error ? err.message : 'Error inesperado al enviar correo.'
+        error: err instanceof Error ? err.message : 'Error de red al enviar correo.'
       };
     }
   };
