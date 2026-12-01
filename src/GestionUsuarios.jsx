@@ -405,6 +405,51 @@ export default function GestionUsuarios({
       max_usuarios: 30
     };
 
+  const enviarCorreoBienvenidaSeguro = async ({
+    emailDestino,
+    nombreUsuario,
+    claveInicial,
+    rolUsuario,
+    nombreColegio
+  }) => {
+    if (!supabase || !emailDestino) {
+      return { ok: false, error: 'Cliente de Supabase o correo no disponible.' };
+    }
+
+    try {
+      const { data, error } = await supabase.functions.invoke('enviar-bienvenida', {
+        body: {
+          email: String(emailDestino).trim(),
+          nombre: String(nombreUsuario || '').trim(),
+          password: String(claveInicial || '').trim(),
+          rol: String(rolUsuario || 'docente').trim(),
+          colegioNombre: String(nombreColegio || 'Establecimiento').trim()
+        }
+      });
+
+      if (error) {
+        return {
+          ok: false,
+          error: error.message || 'No se pudo conectar con la Edge Function enviar-bienvenida.'
+        };
+      }
+
+      if (data && data.ok === false) {
+        return {
+          ok: false,
+          error: String(data.error || 'Resend rechazó el envío del correo.')
+        };
+      }
+
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : 'Error inesperado al enviar correo.'
+      };
+    }
+  };
+
   const crearNuevaCuenta = async (e) => {
     e.preventDefault();
     const nombreLimpio = nombre.trim();
@@ -497,30 +542,17 @@ export default function GestionUsuarios({
         }
       }
 
-      let errorCorreo = '';
-      try {
-        const { data: mailRes, error: mailErr } = await supabase.functions.invoke(
-          'enviar-bienvenida',
-          {
-            body: {
-              email: emailLimpio,
-              nombre: nombreLimpio,
-              password: claveLimpia,
-              rol,
-              colegioNombre: colegioObjetivoObj?.nombre || 'Establecimiento'
-            }
-          }
-        );
-        if (mailErr || mailRes?.error) {
-          errorCorreo = mailRes?.error || mailErr?.message || 'Error al enviar correo';
-        }
-      } catch (errMail) {
-        errorCorreo = errMail?.message || 'Error al invocar enviar-bienvenida';
-      }
+      const resultadoCorreo = await enviarCorreoBienvenidaSeguro({
+        emailDestino: emailLimpio,
+        nombreUsuario: nombreLimpio,
+        claveInicial: claveLimpia,
+        rolUsuario: rol,
+        nombreColegio: colegioObjetivoObj?.nombre || 'Establecimiento'
+      });
 
-      if (errorCorreo) {
+      if (!resultadoCorreo.ok) {
         alert(
-          `Cuenta creada para ${nombreLimpio}, pero no se pudo enviar el correo de bienvenida: ${errorCorreo}`
+          `Cuenta creada para ${nombreLimpio}, pero no se pudo enviar el correo de bienvenida: ${resultadoCorreo.error}`
         );
       } else {
         alert(
