@@ -498,7 +498,7 @@ export default function GestionUsuarios({
       }
 
       alert(
-        `Cuenta creada para ${nombreLimpio}. Correo enviado.`
+        `Cuenta creada correctamente para ${nombreLimpio} en ${colegioObjetivoObj.nombre}.`
       );
 
       setNombre('');
