@@ -14,8 +14,6 @@ import {
 } from './permisosConfig';
 import { TODAS_ASIGNATURAS_ESCRITAS } from './catalogoCurricularMineduc';
 
-const CLAVE_INICIAL_DEFAULT = 'evaluacionesatualcance';
-
 function parsearAsignaturas(raw = '') {
   if (!raw) return [];
   return String(raw)
@@ -160,7 +158,7 @@ export default function GestionUsuarios({
 
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState(CLAVE_INICIAL_DEFAULT);
+  const [password, setPassword] = useState('evaluacionesatualcance');
   const [asignaturasSeleccionadasForm, setAsignaturasSeleccionadasForm] = useState([
     'Matemática'
   ]);
@@ -409,12 +407,11 @@ export default function GestionUsuarios({
 
   const crearNuevaCuenta = async (e) => {
     e.preventDefault();
-    const claveLimpia = password.trim() || CLAVE_INICIAL_DEFAULT;
-    if (!nombre.trim() || !email.trim()) {
-      alert('Completa nombre y correo.');
+    if (!nombre.trim() || !email.trim() || !password.trim()) {
+      alert('Completa nombre, correo y contraseña inicial.');
       return;
     }
-    if (claveLimpia.length < 6) {
+    if (password.trim().length < 6) {
       alert('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
@@ -443,11 +440,11 @@ export default function GestionUsuarios({
       const asignaturasTexto =
         asignaturasSeleccionadasForm.length > 0
           ? asignaturasSeleccionadasForm.join(', ')
-          : 'Matemática';
+          : 'General';
 
       const { data, error } = await tempClient.auth.signUp({
         email: email.trim(),
-        password: claveLimpia,
+        password: password.trim(),
         options: {
           data: {
             nombre: nombre.trim(),
@@ -474,8 +471,7 @@ export default function GestionUsuarios({
             establecimiento: colegioObjetivoObj.nombre,
             colegio_id: colegioGestionId,
             rol,
-            activo: true,
-            clave_referencia: claveLimpia
+            activo: true
           },
           { onConflict: 'id' }
         );
@@ -494,13 +490,15 @@ export default function GestionUsuarios({
             .from('docente_cursos')
             .upsert(filasCursos, { onConflict: 'docente_id,curso_id' });
         }
+      }
 
+      if (data?.user) {
         try {
           await supabase.functions.invoke('enviar-bienvenida', {
             body: {
               email: email.trim(),
               nombre: nombre.trim(),
-              password: claveLimpia,
+              password: password.trim(),
               rol,
               colegioNombre: colegioObjetivoObj?.nombre || 'Establecimiento'
             }
@@ -515,7 +513,7 @@ export default function GestionUsuarios({
       );
       setNombre('');
       setEmail('');
-      setPassword(CLAVE_INICIAL_DEFAULT);
+      setPassword('evaluacionesatualcance');
       setCursosSeleccionadosForm([]);
       await cargarTodo(colegioGestionId);
     } finally {
@@ -557,7 +555,7 @@ export default function GestionUsuarios({
     const siguientes = existe
       ? actuales.filter((x) => x !== asigItem)
       : [...actuales, asigItem];
-    const nuevoTexto = siguientes.length > 0 ? siguientes.join(', ') : 'Matemática';
+    const nuevoTexto = siguientes.length > 0 ? siguientes.join(', ') : 'General';
 
     const { error } = await supabase
       .from('perfiles')
@@ -613,11 +611,10 @@ export default function GestionUsuarios({
       alert('La nueva contraseña debe tener al menos 6 caracteres.');
       return;
     }
-    const claveTrim = nuevaClaveUsuario.trim();
     setGuardandoClaveUserId(userId);
     try {
       const { data, error } = await supabase.functions.invoke('admin-cambiar-clave', {
-        body: { userId, nuevaPassword: claveTrim, newPassword: claveTrim }
+        body: { userId, newPassword: nuevaClaveUsuario.trim() }
       });
       if (error || data?.error) {
         alert(
@@ -626,13 +623,6 @@ export default function GestionUsuarios({
         );
         return;
       }
-      await supabase
-        .from('perfiles')
-        .update({ clave_referencia: claveTrim })
-        .eq('id', userId);
-      setListaUsuarios((prev) =>
-        prev.map((u) => (u.id === userId ? { ...u, clave_referencia: claveTrim } : u))
-      );
       setEditandoClaveUserId(null);
       setNuevaClaveUsuario('');
       alert('Contraseña actualizada correctamente para el usuario.');
@@ -661,26 +651,36 @@ export default function GestionUsuarios({
     }
   };
 
-  const eliminarUsuario = async (userId, nombreUser) => {
+  const eliminarUsuario = async (userId, nombreUser, userEmail) => {
     if (userId === perfilActual?.id) {
       alert('No puedes eliminar tu propia cuenta activa.');
       return;
     }
     const ok = confirm(
-      `¿Eliminar el perfil de "${nombreUser}"? Esto quitará su acceso y asignaciones en el establecimiento.`
+      `¿Eliminar definitivamente la cuenta de "${nombreUser}" (${userEmail || 'sin correo'})? Esto borrará su acceso y liberará su correo.`
     );
     if (!ok) return;
 
     setEliminandoUserId(userId);
     try {
-      await supabase.from('docente_cursos').delete().eq('docente_id', userId);
-      const { error } = await supabase.from('perfiles').delete().eq('id', userId);
-      if (error) {
-        alert('Error al eliminar perfil: ' + error.message);
+      const { data, error } = await supabase.functions.invoke('admin-eliminar-usuario', {
+        body: { userId, email: userEmail }
+      });
+
+      if (error || data?.error) {
+        alert(
+          'No se pudo eliminar el usuario de Auth: ' +
+            (data?.error || error?.message || 'Revisa la Edge Function admin-eliminar-usuario')
+        );
         return;
       }
+
+      await supabase.from('docente_cursos').delete().eq('docente_id', userId);
+      await supabase.from('perfiles').delete().eq('id', userId);
       setListaUsuarios((prev) => prev.filter((u) => u.id !== userId));
-      alert(`Perfil de "${nombreUser}" eliminado.`);
+      alert(`Cuenta de "${nombreUser}" eliminada y correo liberado.`);
+    } catch (err) {
+      alert('Error al eliminar usuario: ' + (err?.message || 'Error inesperado'));
     } finally {
       setEliminandoUserId(null);
     }
@@ -995,12 +995,10 @@ export default function GestionUsuarios({
               </tr>
             </thead>
             <tbody>
-              {FILAS_PERMISOS.map((fila, idx) => {
-                const mostrarCategoria =
-                  idx === 0 || FILAS_PERMISOS[idx - 1].categoria !== fila.categoria;
-                return (
-                  <React.Fragment key={fila.key}>
-                    {mostrarCategoria && (
+              {FILAS_PERMISOS.map((grupo) => (
+                <React.Fragment key={grupo.categoria || grupo.key}>
+                  {Array.isArray(grupo.items) ? (
+                    <>
                       <tr style={{ background: '#eff6ff' }}>
                         <td
                           colSpan={ROLES_META.length + 1}
@@ -1012,23 +1010,49 @@ export default function GestionUsuarios({
                             textTransform: 'uppercase'
                           }}
                         >
-                          {fila.categoria}
+                          {grupo.categoria}
                         </td>
                       </tr>
-                    )}
-                    <tr style={{ borderBottom: '1px solid #f1f5f9' }}>
-                      <td style={{ padding: '9px 12px', color: '#1e293b' }}>{fila.label}</td>
+                      {grupo.items.map((item) => (
+                        <tr key={item.key} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                          <td style={{ padding: '9px 12px', color: '#1e293b' }}>{item.label}</td>
+                          {ROLES_META.map((r) => {
+                            const bloqueado =
+                              r.id === 'admin' && item.key === 'gestionar_usuarios';
+                            const checked = Boolean(matrizPermisos[r.id]?.[item.key]);
+                            return (
+                              <td key={r.id} style={{ textAlign: 'center', padding: '9px 12px' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={bloqueado}
+                                  onChange={() => togglePermiso(r.id, item.key)}
+                                  style={{
+                                    width: '16px',
+                                    height: '16px',
+                                    cursor: bloqueado ? 'not-allowed' : 'pointer'
+                                  }}
+                                />
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </>
+                  ) : (
+                    <tr key={grupo.key} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                      <td style={{ padding: '9px 12px', color: '#1e293b' }}>{grupo.label}</td>
                       {ROLES_META.map((r) => {
                         const bloqueado =
-                          r.id === 'admin' && fila.key === 'gestionar_usuarios';
-                        const checked = Boolean(matrizPermisos[r.id]?.[fila.key]);
+                          r.id === 'admin' && grupo.key === 'gestionar_usuarios';
+                        const checked = Boolean(matrizPermisos[r.id]?.[grupo.key]);
                         return (
                           <td key={r.id} style={{ textAlign: 'center', padding: '9px 12px' }}>
                             <input
                               type="checkbox"
                               checked={checked}
                               disabled={bloqueado}
-                              onChange={() => togglePermiso(r.id, fila.key)}
+                              onChange={() => togglePermiso(r.id, grupo.key)}
                               style={{
                                 width: '16px',
                                 height: '16px',
@@ -1039,9 +1063,9 @@ export default function GestionUsuarios({
                         );
                       })}
                     </tr>
-                  </React.Fragment>
-                );
-              })}
+                  )}
+                </React.Fragment>
+              ))}
             </tbody>
           </table>
         </div>
@@ -1550,7 +1574,7 @@ export default function GestionUsuarios({
                       <button
                         type="button"
                         disabled={eliminandoUserId === u.id}
-                        onClick={() => eliminarUsuario(u.id, u.nombre || u.email)}
+                        onClick={() => eliminarUsuario(u.id, u.nombre || u.email, u.email)}
                         title="Eliminar usuario"
                         style={{
                           padding: '6px 8px',
