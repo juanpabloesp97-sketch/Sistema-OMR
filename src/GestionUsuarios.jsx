@@ -158,7 +158,7 @@ export default function GestionUsuarios({
 
   const [nombre, setNombre] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('evaluacionesatualcance');
+  const [password, setPassword] = useState('');
   const [asignaturasSeleccionadasForm, setAsignaturasSeleccionadasForm] = useState([
     'Matemática'
   ]);
@@ -407,11 +407,15 @@ export default function GestionUsuarios({
 
   const crearNuevaCuenta = async (e) => {
     e.preventDefault();
-    if (!nombre.trim() || !email.trim() || !password.trim()) {
+    const nombreLimpio = nombre.trim();
+    const emailLimpio = email.trim();
+    const claveLimpia = password.trim();
+
+    if (!nombreLimpio || !emailLimpio || !claveLimpia) {
       alert('Completa nombre, correo y contraseña inicial.');
       return;
     }
-    if (password.trim().length < 6) {
+    if (claveLimpia.length < 6) {
       alert('La contraseña debe tener al menos 6 caracteres.');
       return;
     }
@@ -443,11 +447,11 @@ export default function GestionUsuarios({
           : 'General';
 
       const { data, error } = await tempClient.auth.signUp({
-        email: email.trim(),
-        password: password.trim(),
+        email: emailLimpio,
+        password: claveLimpia,
         options: {
           data: {
-            nombre: nombre.trim(),
+            nombre: nombreLimpio,
             asignatura: asignaturasTexto,
             establecimiento: colegioObjetivoObj.nombre,
             colegio_id: colegioGestionId,
@@ -465,13 +469,14 @@ export default function GestionUsuarios({
         const { error: errPerfil } = await supabase.from('perfiles').upsert(
           {
             id: data.user.id,
-            email: email.trim(),
-            nombre: nombre.trim(),
+            email: emailLimpio,
+            nombre: nombreLimpio,
             asignatura: asignaturasTexto,
             establecimiento: colegioObjetivoObj.nombre,
             colegio_id: colegioGestionId,
             rol,
-            activo: true
+            activo: true,
+            clave_referencia: claveLimpia
           },
           { onConflict: 'id' }
         );
@@ -492,28 +497,40 @@ export default function GestionUsuarios({
         }
       }
 
-      if (data?.user) {
-        try {
-          await supabase.functions.invoke('enviar-bienvenida', {
+      let errorCorreo = '';
+      try {
+        const { data: mailRes, error: mailErr } = await supabase.functions.invoke(
+          'enviar-bienvenida',
+          {
             body: {
-              email: email.trim(),
-              nombre: nombre.trim(),
-              password: password.trim(),
+              email: emailLimpio,
+              nombre: nombreLimpio,
+              password: claveLimpia,
               rol,
               colegioNombre: colegioObjetivoObj?.nombre || 'Establecimiento'
             }
-          });
-        } catch (errMail) {
-          console.warn('No se pudo enviar el correo de bienvenida:', errMail);
+          }
+        );
+        if (mailErr || mailRes?.error) {
+          errorCorreo = mailRes?.error || mailErr?.message || 'Error al enviar correo';
         }
+      } catch (errMail) {
+        errorCorreo = errMail?.message || 'Error al invocar enviar-bienvenida';
       }
 
-      alert(
-        `Cuenta creada correctamente para ${nombre.trim()} en ${colegioObjetivoObj.nombre}.`
-      );
+      if (errorCorreo) {
+        alert(
+          `Cuenta creada para ${nombreLimpio}, pero no se pudo enviar el correo de bienvenida: ${errorCorreo}`
+        );
+      } else {
+        alert(
+          `Cuenta creada correctamente para ${nombreLimpio} en ${colegioObjetivoObj.nombre}. Se envió su correo de bienvenida.`
+        );
+      }
+
       setNombre('');
       setEmail('');
-      setPassword('evaluacionesatualcance');
+      setPassword('');
       setCursosSeleccionadosForm([]);
       await cargarTodo(colegioGestionId);
     } finally {
@@ -611,10 +628,11 @@ export default function GestionUsuarios({
       alert('La nueva contraseña debe tener al menos 6 caracteres.');
       return;
     }
+    const claveTrim = nuevaClaveUsuario.trim();
     setGuardandoClaveUserId(userId);
     try {
       const { data, error } = await supabase.functions.invoke('admin-cambiar-clave', {
-        body: { userId, newPassword: nuevaClaveUsuario.trim() }
+        body: { userId, nuevaPassword: claveTrim, newPassword: claveTrim }
       });
       if (error || data?.error) {
         alert(
@@ -623,8 +641,16 @@ export default function GestionUsuarios({
         );
         return;
       }
+      await supabase
+        .from('perfiles')
+        .update({ clave_referencia: claveTrim })
+        .eq('id', userId);
+      setListaUsuarios((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, clave_referencia: claveTrim } : u))
+      );
       setEditandoClaveUserId(null);
       setNuevaClaveUsuario('');
+      setClavesVisibles((prev) => ({ ...prev, [userId]: true }));
       alert('Contraseña actualizada correctamente para el usuario.');
     } finally {
       setGuardandoClaveUserId(null);
@@ -638,7 +664,7 @@ export default function GestionUsuarios({
     }
     setEnviandoResetUserId(userId);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(correoDestino, {
+      const { error } = await supabase.auth.resetPasswordForEmail(correoDestino.trim(), {
         redirectTo: 'https://aulametrica.cl'
       });
       if (error) {
@@ -678,6 +704,7 @@ export default function GestionUsuarios({
       await supabase.from('docente_cursos').delete().eq('docente_id', userId);
       await supabase.from('perfiles').delete().eq('id', userId);
       setListaUsuarios((prev) => prev.filter((u) => u.id !== userId));
+      setAsignaciones((prev) => prev.filter((a) => a.docente_id !== userId));
       alert(`Cuenta de "${nombreUser}" eliminada y correo liberado.`);
     } catch (err) {
       alert('Error al eliminar usuario: ' + (err?.message || 'Error inesperado'));
@@ -1402,6 +1429,10 @@ export default function GestionUsuarios({
               .map((a) => cursos.find((c) => c.id === a.curso_id))
               .filter(Boolean);
 
+            const claveMostrada = u.clave_referencia || '';
+            const verClave = Boolean(clavesVisibles[u.id]);
+            const estaEditandoClave = editandoClaveUserId === u.id;
+
             return (
               <div
                 key={u.id}
@@ -1547,9 +1578,7 @@ export default function GestionUsuarios({
                     <button
                       type="button"
                       onClick={() => {
-                        setEditandoClaveUserId(
-                          editandoClaveUserId === u.id ? null : u.id
-                        );
+                        setEditandoClaveUserId(estaEditandoClave ? null : u.id);
                         setNuevaClaveUsuario('');
                       }}
                       style={{
@@ -1567,7 +1596,7 @@ export default function GestionUsuarios({
                       }}
                     >
                       <KeyRound size={13} />
-                      Clave
+                      {estaEditandoClave ? 'Cancelar' : 'Clave'}
                     </button>
 
                     {u.id !== perfilActual?.id && (
@@ -1593,7 +1622,66 @@ export default function GestionUsuarios({
                   </div>
                 </div>
 
-                {editandoClaveUserId === u.id && (
+                {claveMostrada && (
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      fontSize: '12px',
+                      color: '#475569'
+                    }}
+                  >
+                    <strong>Clave inicial:</strong>
+                    <code
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #e2e8f0',
+                        borderRadius: '6px',
+                        padding: '2px 7px',
+                        color: '#0f172a'
+                      }}
+                    >
+                      {verClave ? claveMostrada : '••••••••••••'}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setClavesVisibles((prev) => ({ ...prev, [u.id]: !prev[u.id] }))
+                      }
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#475569',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '2px'
+                      }}
+                      title={verClave ? 'Ocultar' : 'Mostrar'}
+                    >
+                      {verClave ? <EyeOff size={13} /> : <Eye size={13} />}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copiarTexto(claveMostrada)}
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#475569',
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        padding: '2px'
+                      }}
+                      title="Copiar clave"
+                    >
+                      <Copy size={13} />
+                    </button>
+                  </div>
+                )}
+
+                {estaEditandoClave && (
                   <div
                     style={{
                       display: 'flex',
@@ -1637,7 +1725,10 @@ export default function GestionUsuarios({
                     </button>
                     <button
                       type="button"
-                      onClick={() => setEditandoClaveUserId(null)}
+                      onClick={() => {
+                        setEditandoClaveUserId(null);
+                        setNuevaClaveUsuario('');
+                      }}
                       style={{
                         padding: '7px 8px',
                         borderRadius: '6px',
