@@ -263,6 +263,7 @@ function pintarAnotacionesSobreCanvas(outCtx, respuestas, configEvaluacion, pagi
         clavesValidas.length > 0 &&
         respuestaFinal !== '' &&
         respuestaFinal !== 'DOBLE' &&
+        respuestaFinal !== 'DUDOSA' &&
         clavesValidas.includes(respuestaFinal);
 
       const ultimaBurbuja = burbujas[burbujas.length - 1];
@@ -293,6 +294,8 @@ function pintarAnotacionesSobreCanvas(outCtx, respuestas, configEvaluacion, pagi
       } else if (respuestaFinal === 'DOBLE') {
         dibujarCruzRoja(outCtx, posXIcono, posYIcono);
         dibujarEtiquetaEstado(outCtx, posXIcono + 22, posYIcono, 'DOBLE', '#d97706');
+      } else if (respuestaFinal === 'DUDOSA') {
+        dibujarEtiquetaEstado(outCtx, posXIcono, posYIcono, 'DUDOSA', '#7c3aed');
       } else if (esCorrecta) {
         dibujarTicketVerde(outCtx, posXIcono, posYIcono);
       } else if (clavesValidas.length > 0) {
@@ -410,7 +413,6 @@ export async function actualizarAnotacionesImagenOMR(imagenBase64, respuestasMap
   const inicioYAlt = soloAlternativas ? 56 : 62.2;
   const mitad = soloAlternativas ? 25 : Math.ceil(seccionesP1.alternativas.length / 2);
 
-  // Limpia toda la franja de cada fila (incluyendo etiquetas BLANCO / DOBLE / cruces anteriores)
   ctx.save();
   ctx.scale(escalaX, escalaY);
   seccionesP1.alternativas.forEach((_, idxItem) => {
@@ -419,7 +421,6 @@ export async function actualizarAnotacionesImagenOMR(imagenBase64, respuestasMap
     const baseX = col === 0 ? 32 : 122;
     const baseY = inicioYAlt + fila * 7.8;
 
-    const primX = Math.round((baseX - 16) * 10);
     const ultX = Math.round((baseX + (opciones.length - 1) * 11 - 16) * 10);
     const py = Math.round((baseY - 16) * 10);
 
@@ -576,7 +577,7 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
   cv.imshow(outCanvas, warped);
   const outCtx = outCanvas.getContext('2d');
 
-  const radioPx = 22;
+  const radioPx = 21;
   const radioNucleoPx = 12;
   const respuestas = {};
 
@@ -587,7 +588,16 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
     const inicioYAlt = soloAlternativas ? 56 : 62.2;
     const mitad = soloAlternativas ? 25 : Math.ceil(secActual.alternativas.length / 2);
 
-    secActual.alternativas.forEach(({ p }, idxItem) => {
+    const offsets = [
+      [0, 0],
+      [-4, 0],
+      [4, 0],
+      [0, -4],
+      [0, 4]
+    ];
+
+    // Paso A: medir cada pregunta por separado para obtener sus densidades y una referencia global de la hoja
+    const preguntasAnalizadas = secActual.alternativas.map(({ p }, idxItem) => {
       const col = idxItem < mitad ? 0 : 1;
       const fila = idxItem < mitad ? idxItem : idxItem - mitad;
       const baseX = col === 0 ? 32 : 122;
@@ -599,13 +609,6 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
         const pyBase = Math.round((baseY - 16) * 10);
 
         let mejorMuestra = { letra, ratio: 0, brilloNucleo: 255, px: pxBase, py: pyBase };
-        const offsets = [
-          [0, 0],
-          [-4, 0],
-          [4, 0],
-          [0, -4],
-          [0, 4]
-        ];
 
         for (const [ox, oy] of offsets) {
           const px = pxBase + ox;
@@ -645,43 +648,76 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
         return mejorMuestra;
       });
 
+      const masOscuraPregunta = [...densidades].sort((a, b) => a.brilloNucleo - b.brilloNucleo)[0];
+      return { p, densidades, masOscuraPregunta };
+    });
+
+    // Referencia de oscuridad real del lápiz en esta hoja (tomando el cuartil más oscuro de las preguntas)
+    const oscuridadesHoja = preguntasAnalizadas
+      .map((item) => item.masOscuraPregunta.brilloNucleo)
+      .filter((v) => v < 215)
+      .sort((a, b) => a - b);
+
+    const nivelMarcaHoja = oscuridadesHoja.length > 0
+      ? oscuridadesHoja.slice(0, Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))).reduce((acc, v) => acc + v, 0) /
+        Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))
+      : 175;
+
+    // Paso B: evaluar cada pregunta de forma independiente
+    preguntasAnalizadas.forEach(({ p, densidades }) => {
+      const ordenadosRatio = [...densidades].sort((a, b) => a.ratio - b.ratio);
+      const fondoFilaRatio = (ordenadosRatio[0].ratio + ordenadosRatio[1].ratio) / 2;
+
       const ordenadosBrillo = [...densidades].sort((a, b) => b.brilloNucleo - a.brilloNucleo);
       const fondoFilaBrillo = (ordenadosBrillo[0].brilloNucleo + ordenadosBrillo[1].brilloNucleo) / 2;
 
-      const ordenadosOscuridad = [...densidades].sort((a, b) => a.brilloNucleo - b.brilloNucleo);
-      const segundaMasOscuraBrillo = ordenadosOscuridad[1]?.brilloNucleo ?? 255;
+      const porOscuridad = [...densidades].sort((a, b) => a.brilloNucleo - b.brilloNucleo);
+      const masOscura = porOscuridad[0];
+      const segundaOscura = porOscuridad[1] || { brilloNucleo: 255, ratio: 0 };
 
-      const candidatosMarcados = densidades.filter((d) => {
-        const oscuridadRelativa = fondoFilaBrillo - d.brilloNucleo;
-        const marcaNormal = d.brilloNucleo < 192 && oscuridadRelativa > 24;
-        const marcaGrafitoClaro =
-          d.brilloNucleo < 208 &&
-          oscuridadRelativa > 22 &&
-          segundaMasOscuraBrillo - d.brilloNucleo >= 15;
-        return marcaNormal || marcaGrafitoClaro || d.ratio > 0.34;
+      const umbralRatioFirme = 0.34;
+      const deltaRatioFirme = 0.14;
+
+      // Adaptación para lápiz claro / grafito suave según la intensidad general de la hoja
+      const techoBrilloSuave = Math.min(216, Math.max(198, nivelMarcaHoja + 26));
+      const deltaBrilloSuave = 22;
+
+      const candidatasFirmes = densidades.filter((d) => {
+        const esOscuraFirme =
+          d.ratio >= umbralRatioFirme &&
+          d.ratio - fondoFilaRatio >= deltaRatioFirme;
+
+        const esGrafitoClaro =
+          d.brilloNucleo <= techoBrilloSuave &&
+          fondoFilaBrillo - d.brilloNucleo >= deltaBrilloSuave &&
+          (d !== masOscura || segundaOscura.brilloNucleo - d.brilloNucleo >= 12);
+
+        return esOscuraFirme || esGrafitoClaro;
       });
 
-      let marcadas = [];
-      if (candidatosMarcados.length === 1) {
-        marcadas = candidatosMarcados;
-      } else if (candidatosMarcados.length > 1) {
-        const ordOsc = [...candidatosMarcados].sort((a, b) => a.brilloNucleo - b.brilloNucleo);
-        const masOscura = ordOsc[0];
-        const segundaOsc = ordOsc[1];
-        const diferenciaBrillo = segundaOsc.brilloNucleo - masOscura.brilloNucleo;
-
-        if (diferenciaBrillo > 32 && segundaOsc.brilloNucleo > 155) {
-          marcadas = [masOscura];
-        } else {
-          marcadas = candidatosMarcados;
-        }
-      }
-
       let respuestaFinal = '';
-      if (marcadas.length === 1) {
-        respuestaFinal = marcadas[0].letra;
-      } else if (marcadas.length > 1) {
-        respuestaFinal = 'DOBLE';
+
+      if (candidatasFirmes.length === 1) {
+        respuestaFinal = candidatasFirmes[0].letra;
+      } else if (candidatasFirmes.length > 1) {
+        // Dos marcas en la MISMA pregunta -> DOBLE, salvo relleno firme + roce/borrado muy leve
+        const muyLlenas = candidatasFirmes.filter((c) => c.ratio >= 0.52);
+        const rocesLeves = candidatasFirmes.filter((c) => c.ratio < 0.25);
+
+        if (muyLlenas.length === 1 && rocesLeves.length === candidatasFirmes.length - 1) {
+          respuestaFinal = muyLlenas[0].letra;
+        } else {
+          respuestaFinal = 'DOBLE';
+        }
+      } else {
+        // Sin marca firme: comparar dentro de la fila y contra el nivel de marca de la hoja
+        const diferenciaEnFila = segundaOscura.brilloNucleo - masOscura.brilloNucleo;
+        const caidaRespectoFondo = fondoFilaBrillo - masOscura.brilloNucleo;
+        const cercaDeMarcaHoja = masOscura.brilloNucleo <= Math.min(224, nivelMarcaHoja + 34);
+
+        if (cercaDeMarcaHoja && caidaRespectoFondo >= 15 && diferenciaEnFila >= 10) {
+          respuestaFinal = 'DUDOSA';
+        }
       }
 
       respuestas[p] = respuestaFinal;
