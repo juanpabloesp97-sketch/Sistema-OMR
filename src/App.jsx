@@ -6,7 +6,7 @@ import {
   Cloud, BarChart3, Printer, Clock, AlertCircle, Save, Trash2, UserPlus,
   UserX, UserCheck, Share2, GraduationCap, Users, FolderOpen, ArrowLeft,
   FilePlus2, Filter, Eye, EyeOff, Upload, ShieldAlert, RefreshCw, Search, ArrowRight, X,
-  ChevronUp, ChevronDown, ChevronRight, Image as ImageIcon, Copy, KeyRound
+  ChevronUp, ChevronDown, ChevronRight, Copy, KeyRound
 } from 'lucide-react';
 import Sidebar from './Sidebar';
 import VisorCurso from './VisorCurso';
@@ -18,7 +18,6 @@ import CamaraOMR from './CamaraOMR';
 import CentroAyudaSoporte from './CentroAyudaSoporte';
 import { procesarHojaOMR, actualizarAnotacionesImagenOMR } from './omrEngine';
 import { convertirPdfAImagenes } from './pdfToImages';
-import { procesarLogoBlancoYNegro } from './utils/logoEscuela';
 import { supabase } from './supabaseClient';
 import {
   MATRIZ_DEFECTO,
@@ -246,7 +245,6 @@ export default function App() {
   const [funcionAutorizarClave, setFuncionAutorizarClave] = useState('corregir_alternativas');
 
   const [logoEscuela, setLogoEscuela] = useState(null);
-  const [guardandoLogo, setGuardandoLogo] = useState(false);
 
   const [vistaActiva, setVistaActiva] = useState('inicio');
   const [nivelActivoId, setNivelActivoId] = useState('');
@@ -334,6 +332,7 @@ export default function App() {
     );
     document.documentElement.style.setProperty('--color-colegio', colorFinal);
   }, [colegioActual]);
+
   const estiloBotonOjo = {
     position: 'absolute',
     right: '10px',
@@ -362,8 +361,9 @@ export default function App() {
 
     if (colData) {
       setColegioActual(colData);
-      if (colData.logo_url) {
-        setLogoEscuela(colData.logo_url);
+      const logoHojas = colData.logo_url || colData.logo_hojas_url || null;
+      if (logoHojas) {
+        setLogoEscuela(logoHojas);
       } else if (colegioId === 'default') {
         const { data: legacyLogo } = await supabase
           .from('configuracion_institucional')
@@ -422,61 +422,6 @@ export default function App() {
     await cargarAniosEscolaresNube(colId);
     const { cursosVisibles, idsAula } = await cargarEstructuraEscolar(profesor, permisosActivos, anioNum, colId);
     await cargarEvaluacionesNube(profesor, permisosActivos, idsAula, cursosVisibles, anioNum, colId);
-  };
-
-  const manejarSubidaLogo = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const colId = profesor.colegio_id || 'default';
-    setGuardandoLogo(true);
-    try {
-      const dataUrlBN = await procesarLogoBlancoYNegro(file);
-
-      if (supabase) {
-        const { error } = await supabase
-          .from('colegios')
-          .update({ logo_url: dataUrlBN })
-          .eq('id', colId);
-
-        if (error) {
-          alert('Error al guardar el logo en la nube: ' + error.message);
-          return;
-        }
-      }
-
-      setLogoEscuela(dataUrlBN);
-      setColegioActual((prev) => ({ ...prev, logo_url: dataUrlBN }));
-      alert('Logo institucional actualizado para todos los docentes de tu establecimiento.');
-    } catch {
-      alert('No se pudo procesar el logo. Intenta con una imagen PNG o JPG.');
-    } finally {
-      setGuardandoLogo(false);
-      e.target.value = '';
-    }
-  };
-
-  const eliminarLogoEscuela = async () => {
-    if (!confirm('¿Quitar el logo institucional para todos los docentes de tu establecimiento?')) return;
-    const colId = profesor.colegio_id || 'default';
-    setGuardandoLogo(true);
-    try {
-      if (supabase) {
-        const { error } = await supabase
-          .from('colegios')
-          .update({ logo_url: null })
-          .eq('id', colId);
-
-        if (error) {
-          alert('Error al quitar el logo en la nube: ' + error.message);
-          return;
-        }
-      }
-
-      setLogoEscuela(null);
-      setColegioActual((prev) => ({ ...prev, logo_url: null }));
-    } finally {
-      setGuardandoLogo(false);
-    }
   };
 
   const alternarOrdenHojasCorregidas = (col) => {
@@ -1601,6 +1546,7 @@ export default function App() {
     setEstudiantesCursoEval((prev) => prev.filter((e) => e.rut !== rut));
     setSeleccionadosImprimir((prev) => prev.filter((r) => r !== rut));
   };
+
   const obtenerSeccionesPauta = (cfg = config) => {
     const total = Number(cfg.numPreguntas || 0);
     const pautaMap = cfg.pauta || {};
@@ -3162,7 +3108,6 @@ export default function App() {
   const puedeGestionarUsuarios =
     puedeCrearPerfilesActual || puedeEditarPerfilesActual || puedeConfigurarMatrizActual;
   const puedeCrearEvaluaciones = esSuperAdmin || Boolean(permisosActivos?.crear_evaluaciones);
-  const puedeAdministrarLogoInstitucional = esSuperAdmin || Boolean(permisosActivos?.configurar_matriz_permisos);
 
   const nivelActualObj = niveles.find((n) => n.id === nivelActivoId);
   const cursoActualObj = cursos.find((c) => c.id === cursoActivoId);
@@ -3857,86 +3802,6 @@ export default function App() {
               </button>
             </div>
 
-            <div style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <ImageIcon size={18} style={{ color: 'var(--color-colegio)' }} />
-                Logo Institucional Compartido ({colegioActual?.nombre || 'Establecimiento'})
-              </h3>
-              <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
-                {puedeAdministrarLogoInstitucional
-                  ? 'Como administrador, el logo que subas aquí se sincroniza en la nube y aparece automáticamente en las hojas de respuesta de todos los docentes de tu colegio.'
-                  : 'Este logo institucional está sincronizado para todos los docentes de tu colegio y se imprime automáticamente en tus hojas de respuesta.'}
-              </p>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-                <div
-                  style={{
-                    width: '72px',
-                    height: '72px',
-                    borderRadius: '10px',
-                    border: '1px dashed #94a3b8',
-                    background: '#f8fafc',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    overflow: 'hidden',
-                    padding: '6px'
-                  }}
-                >
-                  {logoEscuela ? (
-                    <img src={logoEscuela} alt="Logo institución" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
-                  ) : (
-                    <span style={{ fontSize: '11px', color: '#94a3b8', textAlign: 'center', fontWeight: '600' }}>Sin logo</span>
-                  )}
-                </div>
-
-                {puedeAdministrarLogoInstitucional && (
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                    <label
-                      className="badge-curso-colegio"
-                      style={{
-                        borderRadius: '8px',
-                        padding: '9px 14px',
-                        fontSize: '13px',
-                        fontWeight: '700',
-                        cursor: guardandoLogo ? 'wait' : 'pointer',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px'
-                      }}
-                    >
-                      <Upload size={15} />
-                      {guardandoLogo ? 'Guardando...' : logoEscuela ? 'Cambiar Logo' : 'Subir Logo'}
-                      <input type="file" accept="image/*" disabled={guardandoLogo} onChange={manejarSubidaLogo} style={{ display: 'none' }} />
-                    </label>
-
-                    {logoEscuela && (
-                      <button
-                        type="button"
-                        disabled={guardandoLogo}
-                        onClick={eliminarLogoEscuela}
-                        style={{
-                          background: '#fef2f2',
-                          color: '#dc2626',
-                          border: '1px solid #fecaca',
-                          borderRadius: '8px',
-                          padding: '9px 12px',
-                          fontSize: '13px',
-                          fontWeight: '700',
-                          cursor: guardandoLogo ? 'wait' : 'pointer',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '5px'
-                        }}
-                      >
-                        <Trash2 size={14} /> Quitar
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
             <form onSubmit={manejarActualizarContrasena} style={{ marginTop: '24px', paddingTop: '20px', borderTop: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <h3 style={{ margin: 0, fontSize: '16px', color: '#0f172a' }}>Cambiar Contraseña</h3>
               <div>
@@ -4559,26 +4424,8 @@ export default function App() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
                   <div>
                     <h3 style={{ margin: 0, fontSize: '17px' }}>Nómina de Impresión de Hojas de Respuestas</h3>
-                    <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                      <span>Logo institucional: <strong>{logoEscuela ? 'Activo (Compartido B/N)' : 'Sin logo'}</strong></span>
-                      {puedeAdministrarLogoInstitucional && (
-                        <>
-                          <label style={{ color: 'var(--color-colegio)', fontWeight: '700', cursor: guardandoLogo ? 'wait' : 'pointer', textDecoration: 'underline' }}>
-                            {guardandoLogo ? 'Guardando...' : logoEscuela ? 'Cambiar logo escuela' : '+ Subir logo escuela'}
-                            <input type="file" accept="image/*" disabled={guardandoLogo} onChange={manejarSubidaLogo} style={{ display: 'none' }} />
-                          </label>
-                          {logoEscuela && (
-                            <button
-                              type="button"
-                              disabled={guardandoLogo}
-                              onClick={eliminarLogoEscuela}
-                              style={{ background: 'transparent', border: 'none', color: '#dc2626', fontSize: '12px', fontWeight: '700', cursor: 'pointer', padding: 0 }}
-                            >
-                              (Quitar)
-                            </button>
-                          )}
-                        </>
-                      )}
+                    <div style={{ fontSize: '12.5px', color: '#64748b', marginTop: '3px' }}>
+                      Logo institucional: <strong>{logoEscuela ? 'Activo (Compartido)' : 'Sin logo'}</strong>
                     </div>
                   </div>
 
