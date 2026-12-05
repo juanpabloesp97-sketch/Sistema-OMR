@@ -25,7 +25,11 @@ import {
   obtenerPermisosRol
 } from './permisosConfig';
 import { obtenerAsignaturasPorNivel } from './catalogoCurricularMineduc';
-import { normalizarColorHex, COLOR_PREDETERMINADO } from './temasColegio';
+import {
+  normalizarColorHex,
+  COLOR_PREDETERMINADO,
+  aplicarTemaEnDocumento
+} from './temasColegio';
 
 const RANGO_PERFIL = {
   docente: 1,
@@ -151,6 +155,15 @@ function buscarCoincidenciaAlumnoPorNombreYRut(datosExtraidos, nomina = []) {
   return { tipo: 'ninguna', candidato: null, motivo: '' };
 }
 
+function hexARgba(hex, alpha = 0.12) {
+  const limpio = normalizarColorHex(hex, COLOR_PREDETERMINADO).replace('#', '');
+  const num = parseInt(limpio, 16);
+  const r = (num >> 16) & 255;
+  const g = (num >> 8) & 255;
+  const b = num & 255;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function BarraProgresoAzul({ visible, titulo = 'Cargando...', porcentaje = 0, detalle = '' }) {
   if (!visible) return null;
   const pct = Math.max(5, Math.min(100, Math.round(porcentaje)));
@@ -165,7 +178,7 @@ function BarraProgresoAzul({ visible, titulo = 'Cargando...', porcentaje = 0, de
         width: 'min(640px, calc(100vw - 32px))',
         zIndex: 1300,
         background: '#ffffff',
-        border: '2px solid #1e3a8a',
+        border: '2px solid var(--color-colegio)',
         borderRadius: '12px',
         padding: '12px 18px',
         boxShadow: '0 14px 32px rgba(15, 23, 42, 0.25)',
@@ -174,17 +187,17 @@ function BarraProgresoAzul({ visible, titulo = 'Cargando...', porcentaje = 0, de
         gap: '7px'
       }}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13.5px', fontWeight: '800', color: '#1e3a8a' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13.5px', fontWeight: '800', color: 'var(--color-colegio)' }}>
         <span>{titulo}</span>
         <span>{pct}%</span>
       </div>
 
-      <div style={{ width: '100%', height: '10px', background: '#dbeafe', borderRadius: '999px', overflow: 'hidden' }}>
+      <div style={{ width: '100%', height: '10px', background: 'var(--color-colegio-suave)', borderRadius: '999px', overflow: 'hidden' }}>
         <div
           style={{
             width: `${pct}%`,
             height: '100%',
-            background: '#1e3a8a',
+            background: 'var(--color-colegio)',
             borderRadius: '999px',
             transition: 'width 0.25s ease'
           }}
@@ -223,7 +236,13 @@ export default function App() {
     activo: true,
     tema_id: 'azul_institucional',
     color_primario: COLOR_PREDETERMINADO,
-    logo_url: null
+    color_fondo_pastel: '#f8fafc',
+    color_rectangulos_pastel: '#eff6ff',
+    color_boton_pastel: '#dbeafe',
+    color_sidebar_pastel: '#f1f5f9',
+    logo_url: null,
+    logo_hojas_url: null,
+    logo_sidebar_url: null
   });
 
   const [profesor, setProfesor] = useState({
@@ -330,7 +349,22 @@ export default function App() {
       colegioActual?.color_primario,
       COLOR_PREDETERMINADO
     );
-    document.documentElement.style.setProperty('--color-colegio', colorFinal);
+    const root = document.documentElement;
+    root.style.setProperty('--color-colegio', colorFinal);
+    root.style.setProperty('--color-colegio-suave', colegioActual?.color_boton_pastel || hexARgba(colorFinal, 0.12));
+    root.style.setProperty('--color-colegio-borde', hexARgba(colorFinal, 0.35));
+    root.style.setProperty('--color-fondo-pastel', colegioActual?.color_fondo_pastel || '#f8fafc');
+    root.style.setProperty('--color-rectangulos-pastel', colegioActual?.color_rectangulos_pastel || '#eff6ff');
+    root.style.setProperty('--color-boton-pastel', colegioActual?.color_boton_pastel || '#dbeafe');
+    root.style.setProperty('--color-sidebar-pastel', colegioActual?.color_sidebar_pastel || '#f1f5f9');
+
+    if (typeof aplicarTemaEnDocumento === 'function') {
+      try {
+        aplicarTemaEnDocumento(colegioActual);
+      } catch {
+        // Fallback ya aplicado arriba
+      }
+    }
   }, [colegioActual]);
 
   const estiloBotonOjo = {
@@ -361,7 +395,7 @@ export default function App() {
 
     if (colData) {
       setColegioActual(colData);
-      const logoHojas = colData.logo_url || colData.logo_hojas_url || null;
+      const logoHojas = colData.logo_hojas_url || colData.logo_url || null;
       if (logoHojas) {
         setLogoEscuela(logoHojas);
       } else if (colegioId === 'default') {
@@ -3242,7 +3276,7 @@ export default function App() {
   };
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', background: '#f8fafc', fontFamily: 'system-ui, -apple-system, sans-serif', color: '#1e293b' }}>
+    <div style={{ display: 'flex', minHeight: '100vh', background: 'var(--color-fondo-pastel, #f8fafc)', fontFamily: 'system-ui, -apple-system, sans-serif', color: '#1e293b' }}>
       <Sidebar
         vistaActiva={vistaActiva}
         setVistaActiva={(v) => {
@@ -3267,7 +3301,7 @@ export default function App() {
         onAbrirSoporte={() => setSoporteAbierto((prev) => !prev)}
         profesor={profesor}
         colegioActual={colegioActual}
-        logoEscuela={logoEscuela}
+        logoEscuela={colegioActual?.logo_sidebar_url || logoEscuela}
         permisos={permisosActivos}
         onCerrarSesion={cerrarSesion}
         aniosDisponibles={aniosDisponibles}
@@ -3862,6 +3896,13 @@ export default function App() {
             perfilActual={profesor}
             colegioActual={colegioActual}
             onRecargarColegio={() => cargarDatosColegioNube(profesor.colegio_id || 'default')}
+            onColegioActualizado={(colActualizado) => {
+              if (colActualizado) {
+                setColegioActual((prev) => ({ ...prev, ...colActualizado }));
+                const nuevoLogo = colActualizado.logo_hojas_url || colActualizado.logo_url;
+                if (nuevoLogo !== undefined) setLogoEscuela(nuevoLogo);
+              }
+            }}
             permisos={permisosActivos}
             onPermisosActualizados={(nuevaMatriz) => {
               const normalizada = normalizarMatrizPermisos(nuevaMatriz);
