@@ -51,6 +51,30 @@ function leerArchivoComoDataUrl(file) {
   });
 }
 
+function mezclarConBlancoHex(hexColor, pesoBlanco = 0.88) {
+  const limpio = normalizarColorHex(hexColor, COLOR_PREDETERMINADO).replace('#', '');
+  const r = parseInt(limpio.slice(0, 2), 16);
+  const g = parseInt(limpio.slice(2, 4), 16);
+  const b = parseInt(limpio.slice(4, 6), 16);
+
+  const mix = (canal) => {
+    const val = Math.round(canal + (255 - canal) * pesoBlanco);
+    return Math.max(0, Math.min(255, val)).toString(16).padStart(2, '0');
+  };
+
+  return `#${mix(r)}${mix(g)}${mix(b)}`;
+}
+
+function generarTonosPastelDesdeColor(hexPrimario) {
+  const base = normalizarColorHex(hexPrimario, COLOR_PREDETERMINADO);
+  return {
+    colorFondo: mezclarConBlancoHex(base, 0.95),
+    colorRectangulos: mezclarConBlancoHex(base, 0.90),
+    colorBoton: mezclarConBlancoHex(base, 0.82),
+    colorSidebar: mezclarConBlancoHex(base, 0.92)
+  };
+}
+
 function SeccionDesplegable({
   titulo,
   subtitulo,
@@ -233,15 +257,24 @@ export default function GestionUsuarios({
   const sincronizarEstadoApariencia = useCallback((colObj) => {
     const temaId = colObj?.tema_id || 'azul_institucional';
     const colorNorm = normalizarColorHex(colObj?.color_primario, COLOR_PREDETERMINADO);
+    const tonosBase = generarTonosPastelDesdeColor(colorNorm);
     setTemaSeleccionadoId(temaId);
     setColorPersonalizado(colorNorm);
     setLogoHojasUrl(colObj?.logo_url || '');
     setLogoSidebarUrl(colObj?.logo_sidebar_url || colObj?.logo_url || '');
     setTemaPastel({
-      colorFondo: normalizarColorHex(colObj?.color_fondo_pastel, '#f8fafc'),
-      colorRectangulos: normalizarColorHex(colObj?.color_rectangulos_pastel, '#eff6ff'),
-      colorBoton: normalizarColorHex(colObj?.color_boton_pastel, '#dbeafe'),
-      colorSidebar: normalizarColorHex(colObj?.color_sidebar_pastel, '#f1f5f9')
+      colorFondo: colObj?.color_fondo_pastel
+        ? normalizarColorHex(colObj.color_fondo_pastel, tonosBase.colorFondo)
+        : tonosBase.colorFondo,
+      colorRectangulos: colObj?.color_rectangulos_pastel
+        ? normalizarColorHex(colObj.color_rectangulos_pastel, tonosBase.colorRectangulos)
+        : tonosBase.colorRectangulos,
+      colorBoton: colObj?.color_boton_pastel
+        ? normalizarColorHex(colObj.color_boton_pastel, tonosBase.colorBoton)
+        : tonosBase.colorBoton,
+      colorSidebar: colObj?.color_sidebar_pastel
+        ? normalizarColorHex(colObj.color_sidebar_pastel, tonosBase.colorSidebar)
+        : tonosBase.colorSidebar
     });
   }, []);
 
@@ -385,9 +418,11 @@ export default function GestionUsuarios({
   };
 
   const seleccionarPaleta = (paleta) => {
+    const colorBase = normalizarColorHex(paleta.color, COLOR_PREDETERMINADO);
     setTemaSeleccionadoId(paleta.id);
     if (paleta.id !== 'personalizado') {
-      setColorPersonalizado(paleta.color);
+      setColorPersonalizado(colorBase);
+      setTemaPastel(generarTonosPastelDesdeColor(colorBase));
     }
   };
 
@@ -1088,7 +1123,6 @@ export default function GestionUsuarios({
         </SeccionDesplegable>
       )}
 
-      {/* Logos institucionales y modal de tema pastel */}
       <SeccionDesplegable
         titulo={`Logos y Apariencia — ${colegioObjetivoObj.nombre}`}
         subtitulo="Configura los logos para hojas de respuestas y barra lateral, o abre el modal de tema pastel."
@@ -1203,7 +1237,6 @@ export default function GestionUsuarios({
         </div>
       </SeccionDesplegable>
 
-      {/* Modal de temas configurables por colegio en tonos pastel suaves */}
       {modalTemaAbierto && (
         <div
           onClick={() => {
@@ -1225,7 +1258,7 @@ export default function GestionUsuarios({
             onClick={(e) => e.stopPropagation()}
             style={{
               background: temaPastel.colorFondo,
-              border: '1px solid #cbd5e1',
+              border: `2px solid ${colorActivoPreview}`,
               borderRadius: '16px',
               width: '100%',
               maxWidth: '680px',
@@ -1235,7 +1268,8 @@ export default function GestionUsuarios({
               boxShadow: '0 20px 45px rgba(15, 23, 42, 0.25)',
               display: 'flex',
               flexDirection: 'column',
-              gap: '16px'
+              gap: '16px',
+              transition: 'background-color 0.18s ease, border-color 0.18s ease'
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
@@ -1317,8 +1351,8 @@ export default function GestionUsuarios({
                         gap: '8px',
                         padding: '9px 11px',
                         borderRadius: '9px',
-                        border: activa ? '2px solid #0f172a' : '1px solid #cbd5e1',
-                        background: temaPastel.colorBoton,
+                        border: activa ? `2px solid ${muestraColor}` : '1px solid #cbd5e1',
+                        background: activa ? temaPastel.colorBoton : '#ffffff',
                         color: '#0f172a',
                         cursor: 'pointer',
                         textAlign: 'left',
@@ -1452,7 +1486,7 @@ export default function GestionUsuarios({
                     style={{
                       padding: '9px 16px',
                       borderRadius: '8px',
-                      border: '1px solid #94a3b8',
+                      border: `1px solid ${colorActivoPreview}`,
                       background: temaPastel.colorBoton,
                       color: '#0f172a',
                       fontWeight: '800',
