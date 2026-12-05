@@ -7,10 +7,16 @@ import { supabase } from './supabaseClient';
 const PREGUNTAS_RAPIDAS = [
   '¿Cómo creo una evaluación y agrego preguntas?',
   '¿Cómo imprimo hojas con QR o en blanco?',
-  '¿Cómo escaneo con cámara o subo un PDF?',
+  '¿Cómo escaneo hojas o subo un PDF?',
   '¿Cómo funciona la rúbrica IA en desarrollo?',
   '¿Cómo promuevo los cursos al siguiente año?'
 ];
+
+function construirSaludoInicial(nombre = '') {
+  const primerNombre = String(nombre || '').trim().split(' ')[0] || '';
+  const hola = primerNombre ? `¡Hola ${primerNombre}!` : '¡Hola!';
+  return `${hola} Soy el asistente de ayuda de AulaMétrica (De la hoja al análisis en segundos). ¿En qué te puedo ayudar hoy?`;
+}
 
 export default function CentroAyudaSoporte({
   profesor,
@@ -20,10 +26,10 @@ export default function CentroAyudaSoporte({
 }) {
   const [pestana, setPestana] = useState('ia');
 
-  const [mensajes, setMensajes] = useState([
+  const [mensajes, setMensajes] = useState(() => [
     {
       role: 'assistant',
-      content: `¡Hola ${profesor?.nombre?.split(' ')[0] || ''}! Soy el asistente de ayuda de AulaMétrica (De la hoja al análisis en segundos). ¿En qué te puedo ayudar hoy?`
+      content: construirSaludoInicial(profesor?.nombre)
     }
   ]);
   const [inputPregunta, setInputPregunta] = useState('');
@@ -34,12 +40,32 @@ export default function CentroAyudaSoporte({
   const [mensajeTicket, setMensajeTicket] = useState('');
   const [enviandoTicket, setEnviandoTicket] = useState(false);
   const [ticketEnviadoOk, setTicketEnviadoOk] = useState(false);
+  const ticketTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    if (profesor?.nombre) {
+      setMensajes((prev) => {
+        if (prev.length === 1 && prev[0]?.role === 'assistant') {
+          return [{ role: 'assistant', content: construirSaludoInicial(profesor.nombre) }];
+        }
+        return prev;
+      });
+    }
+  }, [profesor?.nombre]);
 
   useEffect(() => {
     if (abierto && pestana === 'ia') {
       chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [mensajes, abierto, pestana]);
+
+  useEffect(() => {
+    return () => {
+      if (ticketTimeoutRef.current) {
+        clearTimeout(ticketTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const consultarAsistenteIA = async (textoPregunta) => {
     const q = String(textoPregunta || inputPregunta).trim();
@@ -109,7 +135,12 @@ export default function CentroAyudaSoporte({
       setAsuntoTicket('');
       setMensajeTicket('');
       setTicketEnviadoOk(true);
-      setTimeout(() => setTicketEnviadoOk(false), 5000);
+      if (ticketTimeoutRef.current) {
+        clearTimeout(ticketTimeoutRef.current);
+      }
+      ticketTimeoutRef.current = setTimeout(() => {
+        setTicketEnviadoOk(false);
+      }, 5000);
     } finally {
       setEnviandoTicket(false);
     }
@@ -137,8 +168,7 @@ export default function CentroAyudaSoporte({
         overflow: 'hidden'
       }}
     >
-      {/* Cabecera */}
-      <div style={{ background: '#1e3a8a', color: '#ffffff', padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ background: 'var(--color-colegio, #1e3a8a)', color: '#ffffff', padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '9px' }}>
           <img
             src="/logo-aulametrica.png"
@@ -147,19 +177,18 @@ export default function CentroAyudaSoporte({
           />
           <div>
             <div style={{ fontWeight: '800', fontSize: '14.5px' }}>AulaMétrica • Ayuda y Soporte</div>
-            <div style={{ fontSize: '11px', color: '#bfdbfe' }}>De la hoja al análisis en segundos</div>
+            <div style={{ fontSize: '11px', opacity: 0.88 }}>De la hoja al análisis en segundos</div>
           </div>
         </div>
         <button
           type="button"
           onClick={() => onCerrar && onCerrar()}
-          style={{ background: 'rgba(255,255,255,0.15)', border: 'none', borderRadius: '7px', padding: '5px', color: '#ffffff', cursor: 'pointer', display: 'flex' }}
+          style={{ background: 'rgba(255,255,255,0.18)', border: 'none', borderRadius: '7px', padding: '5px', color: '#ffffff', cursor: 'pointer', display: 'flex' }}
         >
           <X size={16} />
         </button>
       </div>
 
-      {/* Selector de Pestañas */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
         <button
           type="button"
@@ -167,9 +196,9 @@ export default function CentroAyudaSoporte({
           style={{
             padding: '10px',
             border: 'none',
-            borderBottom: pestana === 'ia' ? '2px solid #2563eb' : '2px solid transparent',
+            borderBottom: pestana === 'ia' ? '2px solid var(--color-colegio, #2563eb)' : '2px solid transparent',
             background: pestana === 'ia' ? '#ffffff' : 'transparent',
-            color: pestana === 'ia' ? '#1d4ed8' : '#64748b',
+            color: pestana === 'ia' ? 'var(--color-colegio, #1d4ed8)' : '#64748b',
             fontWeight: '700',
             fontSize: '12.5px',
             cursor: 'pointer',
@@ -188,9 +217,9 @@ export default function CentroAyudaSoporte({
           style={{
             padding: '10px',
             border: 'none',
-            borderBottom: pestana === 'ticket' ? '2px solid #2563eb' : '2px solid transparent',
+            borderBottom: pestana === 'ticket' ? '2px solid var(--color-colegio, #2563eb)' : '2px solid transparent',
             background: pestana === 'ticket' ? '#ffffff' : 'transparent',
-            color: pestana === 'ticket' ? '#1d4ed8' : '#64748b',
+            color: pestana === 'ticket' ? 'var(--color-colegio, #1d4ed8)' : '#64748b',
             fontWeight: '700',
             fontSize: '12.5px',
             cursor: 'pointer',
@@ -204,7 +233,6 @@ export default function CentroAyudaSoporte({
         </button>
       </div>
 
-      {/* CONTENIDO PESTAÑA 1: CHAT IA */}
       {pestana === 'ia' && (
         <>
           <div style={{ flex: 1, padding: '12px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px', background: '#f8fafc' }}>
@@ -216,7 +244,7 @@ export default function CentroAyudaSoporte({
                   style={{
                     alignSelf: esUsuario ? 'flex-end' : 'flex-start',
                     maxWidth: '86%',
-                    background: esUsuario ? '#2563eb' : '#ffffff',
+                    background: esUsuario ? 'var(--color-colegio, #2563eb)' : '#ffffff',
                     color: esUsuario ? '#ffffff' : '#1e293b',
                     border: esUsuario ? 'none' : '1px solid #e2e8f0',
                     borderRadius: esUsuario ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
@@ -285,7 +313,7 @@ export default function CentroAyudaSoporte({
               type="submit"
               disabled={!inputPregunta.trim() || consultandoIa}
               style={{
-                background: '#2563eb',
+                background: 'var(--color-colegio, #2563eb)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '8px',
@@ -301,7 +329,6 @@ export default function CentroAyudaSoporte({
         </>
       )}
 
-      {/* CONTENIDO PESTAÑA 2: BUZÓN DE SOLICITUDES */}
       {pestana === 'ticket' && (
         <form onSubmit={enviarSolicitudSoporte} style={{ flex: 1, padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px', overflowY: 'auto' }}>
           <div style={{ fontSize: '12.5px', color: '#475569' }}>

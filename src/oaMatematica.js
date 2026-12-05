@@ -199,11 +199,33 @@ export const OA_MATEMATICA_BASICA = {
   ]
 };
 
+function normalizarNivelBasico(valor = '') {
+  const txt = String(valor || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[°º]/g, '')
+    .trim();
+
+  if (!txt) return '';
+  if (txt.includes('1_basico') || (txt.includes('bas') && /\b1\b|\b1ro\b|\b1er\b|\bprimero\b/.test(txt))) return '1° Básico';
+  if (txt.includes('2_basico') || (txt.includes('bas') && /\b2\b|\b2do\b|\bsegundo\b/.test(txt))) return '2° Básico';
+  if (txt.includes('3_basico') || (txt.includes('bas') && /\b3\b|\b3ro\b|\btercero\b/.test(txt))) return '3° Básico';
+  if (txt.includes('4_basico') || (txt.includes('bas') && /\b4\b|\b4to\b|\bcuarto\b/.test(txt))) return '4° Básico';
+  if (txt.includes('5_basico') || (txt.includes('bas') && /\b5\b|\b5to\b|\bquinto\b/.test(txt))) return '5° Básico';
+  if (txt.includes('6_basico') || (txt.includes('bas') && /\b6\b|\b6to\b|\bsexto\b/.test(txt))) return '6° Básico';
+  if (txt.includes('7_basico') || (txt.includes('bas') && /\b7\b|\b7mo\b|\bseptimo\b/.test(txt))) return '7° Básico';
+  if (txt.includes('8_basico') || (txt.includes('bas') && /\b8\b|\b8vo\b|\boctavo\b/.test(txt))) return '8° Básico';
+  return '';
+}
+
 export function obtenerOAsPorNivel(nombreNivel) {
   if (!nombreNivel) return [];
-  const norm = nombreNivel.trim().toLowerCase();
-  const clave = Object.keys(OA_MATEMATICA_BASICA).find(
-    (k) => k.toLowerCase() === norm
+  const claveExacta = Object.keys(OA_MATEMATICA_BASICA).find(
+    (k) => k.toLowerCase() === String(nombreNivel).trim().toLowerCase()
   );
-  return clave ? OA_MATEMATICA_BASICA[clave] : [];
+  if (claveExacta) return OA_MATEMATICA_BASICA[claveExacta];
+
+  const claveNormalizada = normalizarNivelBasico(nombreNivel);
+  return claveNormalizada ? OA_MATEMATICA_BASICA[claveNormalizada] : [];
 }

@@ -30,7 +30,14 @@ const generarNivelesRubricaBase = (cantidadNiveles = 3, puntajeMax = 3) => {
   });
 };
 
-export default function PautaEditor({ config, setConfig, nivelNombre = '', asignaturaNombre = '' }) {
+export default function PautaEditor({
+  config,
+  setConfig,
+  nivelNombre = '',
+  asignaturaNombre = '',
+  puedeEditarPauta = true,
+  puedeEditarEscala = true
+}) {
   const numPreguntas = Number(config.numPreguntas || 0);
   const opciones = (config.alternativas || 'ABCD').split('');
   const pauta = config.pauta || {};
@@ -112,6 +119,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   const preguntasAnuladasCount = itemsActuales.reduce((acc, it) => acc + (obtenerPuntajeItem(it) === 0 ? 1 : 0), 0);
 
   const abrirModalAgregar = () => {
+    if (!puedeEditarPauta) return;
     if (countAlternativas < 50) {
       setTipoPreguntaAgregar('alternativa');
       setCantidadAgregar(Math.min(10, 50 - countAlternativas));
@@ -126,7 +134,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const seleccionarTipoEnModal = (tipo) => {
-    if (tipo === tipoPreguntaAgregar) return;
+    if (!puedeEditarPauta || tipo === tipoPreguntaAgregar) return;
     setTipoPreguntaAgregar(tipo);
     if (tipo === 'alternativa') {
       setCantidadAgregar(Math.min(10, Math.max(1, 50 - countAlternativas)));
@@ -138,6 +146,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const confirmarAgregarPreguntas = () => {
+    if (!puedeEditarPauta) return;
     let maximoPermitido = 0;
     if (tipoPreguntaAgregar === 'alternativa') maximoPermitido = 50 - countAlternativas;
     if (tipoPreguntaAgregar === 'completacion') maximoPermitido = 10 - countCompletacion;
@@ -192,6 +201,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const eliminarPreguntaIndividual = (numAEliminar) => {
+    if (!puedeEditarPauta) return;
     const filtrados = itemsActuales.filter((_, idx) => idx + 1 !== numAEliminar);
     const { nuevaPauta, total } = normalizarYAgruparPauta(filtrados);
 
@@ -207,6 +217,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const toggleAlternativaCorrecta = (numP, letra) => {
+    if (!puedeEditarPauta) return;
     const actual = pauta[numP];
     const clavesActuales = obtenerClavesItem(actual);
     const yaEsta = clavesActuales.includes(letra);
@@ -230,6 +241,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const actualizarItem = (numP, campo, valor) => {
+    if (!puedeEditarPauta) return;
     const actual = pauta[numP];
     const objBase = typeof actual === 'object' && actual !== null
       ? { ...actual }
@@ -269,6 +281,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const actualizarNivelRubrica = (numP, idxNivel, campo, valor) => {
+    if (!puedeEditarPauta) return;
     const actual = pauta[numP];
     if (!actual || !Array.isArray(actual.rubrica)) return;
     const nuevaRubrica = actual.rubrica.map((niv, idx) =>
@@ -278,6 +291,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const generarRubricaConIA = async (numP) => {
+    if (!puedeEditarPauta) return;
     const item = pauta[numP];
     if (!item) return;
 
@@ -339,9 +353,11 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const aplicarOAMasivo = () => {
-    if (!oaMasivo.trim() || numPreguntas === 0) return;
-    const inicio = Math.max(1, Math.min(numPreguntas, Number(rangoInicio)));
-    const fin = Math.max(inicio, Math.min(numPreguntas, Number(rangoFin)));
+    if (!puedeEditarPauta || !oaMasivo.trim() || numPreguntas === 0) return;
+    const rawA = Math.max(1, Math.min(numPreguntas, Number(rangoInicio) || 1));
+    const rawB = Math.max(1, Math.min(numPreguntas, Number(rangoFin) || numPreguntas));
+    const inicio = Math.min(rawA, rawB);
+    const fin = Math.max(rawA, rawB);
     const oaEncontrado = listaOAsNivel.find((item) => item.codigo === oaMasivo.trim());
 
     const nuevaPauta = { ...pauta };
@@ -362,9 +378,11 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const aplicarPuntajeMasivo = () => {
-    if (numPreguntas === 0) return;
-    const inicio = Math.max(1, Math.min(numPreguntas, Number(rangoPtsInicio)));
-    const fin = Math.max(inicio, Math.min(numPreguntas, Number(rangoPtsFin)));
+    if (!puedeEditarPauta || numPreguntas === 0) return;
+    const rawA = Math.max(1, Math.min(numPreguntas, Number(rangoPtsInicio) || 1));
+    const rawB = Math.max(1, Math.min(numPreguntas, Number(rangoPtsFin) || numPreguntas));
+    const inicio = Math.min(rawA, rawB);
+    const fin = Math.max(rawA, rawB);
 
     const nuevaPauta = { ...pauta };
     for (let p = inicio; p <= fin; p++) {
@@ -382,7 +400,17 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
 
   const manejarSubidaPdfNube = async (e) => {
     const file = e.target.files?.[0];
-    if (!file || !supabase) return;
+    if (!file) return;
+    if (!puedeEditarPauta) {
+      alert('No tienes permisos para modificar el PDF de la evaluación.');
+      e.target.value = '';
+      return;
+    }
+    if (!supabase) {
+      alert('No hay conexión con el almacenamiento en la nube.');
+      e.target.value = '';
+      return;
+    }
 
     setSubiendoPdf(true);
     try {
@@ -420,7 +448,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
           .eq('id', config.id);
       }
 
-      alert('✅ PDF de la prueba guardado permanentemente.');
+      alert('PDF de la prueba guardado permanentemente.');
     } catch (err) {
       alert('No se pudo subir el PDF: ' + err.message);
     } finally {
@@ -430,6 +458,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
   };
 
   const quitarPdfPrueba = async () => {
+    if (!puedeEditarPauta) return;
     setConfig((prev) => ({
       ...prev,
       pdfPruebaUrl: '',
@@ -490,6 +519,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                 type="number"
                 min="1"
                 max="100"
+                disabled={!puedeEditarEscala}
                 value={config.exigencia ?? 60}
                 onChange={(e) => setConfig({ ...config, exigencia: Number(e.target.value) })}
                 style={{ width: '48px', padding: '3px 5px', borderRadius: '5px', border: '1px solid #cbd5e1' }}
@@ -500,6 +530,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
               <input
                 type="number"
                 step="0.1"
+                disabled={!puedeEditarEscala}
                 value={config.notaMin ?? 1.0}
                 onChange={(e) => setConfig({ ...config, notaMin: Number(e.target.value) })}
                 style={{ width: '48px', padding: '3px 5px', borderRadius: '5px', border: '1px solid #cbd5e1' }}
@@ -510,6 +541,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
               <input
                 type="number"
                 step="0.1"
+                disabled={!puedeEditarEscala}
                 value={config.notaAprob ?? 4.0}
                 onChange={(e) => setConfig({ ...config, notaAprob: Number(e.target.value) })}
                 style={{ width: '48px', padding: '3px 5px', borderRadius: '5px', border: '1px solid #cbd5e1' }}
@@ -520,6 +552,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
               <input
                 type="number"
                 step="0.1"
+                disabled={!puedeEditarEscala}
                 value={config.notaMax ?? 7.0}
                 onChange={(e) => setConfig({ ...config, notaMax: Number(e.target.value) })}
                 style={{ width: '48px', padding: '3px 5px', borderRadius: '5px', border: '1px solid #cbd5e1' }}
@@ -527,64 +560,68 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
             </label>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            {config.pdfPruebaUrl ? (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '8px', padding: '7px 12px', fontSize: '12.5px' }}>
-                <FileText size={16} color="#1d4ed8" />
-                <span style={{ fontWeight: '700', color: '#1e3a8a', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {config.pdfPruebaNombre || 'Prueba_Adjunta.pdf'}
-                </span>
-                <a href={config.pdfPruebaUrl} target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', display: 'inline-flex', alignItems: 'center' }}>
-                  <ExternalLink size={14} />
-                </a>
-                <label style={{ cursor: 'pointer', color: '#2563eb', fontWeight: '700', marginLeft: '4px' }}>
-                  Cambiar
+          {puedeEditarPauta && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              {config.pdfPruebaUrl ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '8px', padding: '7px 12px', fontSize: '12.5px' }}>
+                  <FileText size={16} color="#1d4ed8" />
+                  <span style={{ fontWeight: '700', color: '#1e3a8a', maxWidth: '180px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {config.pdfPruebaNombre || 'Prueba_Adjunta.pdf'}
+                  </span>
+                  <a href={config.pdfPruebaUrl} target="_blank" rel="noreferrer" style={{ color: '#1d4ed8', display: 'inline-flex', alignItems: 'center' }}>
+                    <ExternalLink size={14} />
+                  </a>
+                  <label style={{ cursor: 'pointer', color: '#2563eb', fontWeight: '700', marginLeft: '4px' }}>
+                    Cambiar
+                    <input type="file" accept="application/pdf" onChange={manejarSubidaPdfNube} disabled={subiendoPdf} style={{ display: 'none' }} />
+                  </label>
+                  <button type="button" onClick={quitarPdfPrueba} style={{ background: 'transparent', border: 'none', color: '#dc2626', cursor: 'pointer', padding: '0 2px', display: 'flex', alignItems: 'center' }}>
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              ) : (
+                <label
+                  style={{
+                    display: 'inline-flex', alignItems: 'center', gap: '7px',
+                    background: subiendoPdf ? '#e2e8f0' : '#eff6ff',
+                    color: '#1e40af', border: '1px solid #93c5fd',
+                    padding: '8px 14px', borderRadius: '8px', fontSize: '12.5px',
+                    fontWeight: '700', cursor: subiendoPdf ? 'wait' : 'pointer'
+                  }}
+                >
+                  <Upload size={15} color="#1e40af" />
+                  <span>{subiendoPdf ? 'Subiendo PDF...' : 'Subir Prueba en PDF'}</span>
                   <input type="file" accept="application/pdf" onChange={manejarSubidaPdfNube} disabled={subiendoPdf} style={{ display: 'none' }} />
                 </label>
-                <button type="button" onClick={quitarPdfPrueba} style={{ background: 'transparent', border: 'none', color: '#dc2626', cursor: 'pointer', padding: '0 2px', display: 'flex', alignItems: 'center' }}>
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ) : (
-              <label
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '7px',
-                  background: subiendoPdf ? '#e2e8f0' : '#eff6ff',
-                  color: '#1e40af', border: '1px solid #93c5fd',
-                  padding: '8px 14px', borderRadius: '8px', fontSize: '12.5px',
-                  fontWeight: '700', cursor: subiendoPdf ? 'wait' : 'pointer'
-                }}
-              >
-                <Upload size={15} color="#1e40af" />
-                <span>{subiendoPdf ? 'Subiendo PDF...' : 'Subir Prueba en PDF'}</span>
-                <input type="file" accept="application/pdf" onChange={manejarSubidaPdfNube} disabled={subiendoPdf} style={{ display: 'none' }} />
-              </label>
-            )}
-          </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       <div style={{ marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-        <button
-          type="button"
-          onClick={abrirModalAgregar}
-          style={{
-            background: '#16a34a',
-            color: '#ffffff',
-            border: 'none',
-            borderRadius: '8px',
-            padding: '9px 16px',
-            fontSize: '13.5px',
-            fontWeight: '700',
-            cursor: 'pointer',
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '6px',
-            boxShadow: '0 2px 4px rgba(22,163,74,0.2)'
-          }}
-        >
-          <PlusCircle size={17} /> Agregar Preguntas
-        </button>
+        {puedeEditarPauta && (
+          <button
+            type="button"
+            onClick={abrirModalAgregar}
+            style={{
+              background: '#16a34a',
+              color: '#ffffff',
+              border: 'none',
+              borderRadius: '8px',
+              padding: '9px 16px',
+              fontSize: '13.5px',
+              fontWeight: '700',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              boxShadow: '0 2px 4px rgba(22,163,74,0.2)'
+            }}
+          >
+            <PlusCircle size={17} /> Agregar Preguntas
+          </button>
+        )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '12.5px' }}>
           <span style={{ fontWeight: '800', color: '#334155' }}>
@@ -608,7 +645,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
         </div>
       </div>
 
-      {numPreguntas > 0 && (
+      {numPreguntas > 0 && puedeEditarPauta && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
           <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', padding: '9px 14px', borderRadius: '10px', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '13px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '6px', fontWeight: '700', color: '#1e40af' }}>
@@ -662,7 +699,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
 
       {numPreguntas === 0 ? (
         <div style={{ padding: '28px 20px', textAlign: 'center', background: '#f8fafc', borderRadius: '10px', border: '1px dashed #cbd5e1', color: '#64748b', fontSize: '14px' }}>
-          Aún no has agregado preguntas. Haz clic en <strong>+ Agregar Preguntas</strong> arriba para comenzar.
+          Aún no has agregado preguntas. {puedeEditarPauta ? <>Haz clic en <strong>+ Agregar Preguntas</strong> arriba para comenzar.</> : ''}
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
@@ -705,6 +742,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                             <button
                               key={letra}
                               type="button"
+                              disabled={!puedeEditarPauta}
                               onClick={() => toggleAlternativaCorrecta(p, letra)}
                               style={{
                                 width: '26px',
@@ -715,7 +753,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                                 color: activa ? '#ffffff' : '#334155',
                                 fontWeight: '800',
                                 fontSize: '11.5px',
-                                cursor: 'pointer',
+                                cursor: puedeEditarPauta ? 'pointer' : 'not-allowed',
                                 display: 'flex',
                                 alignItems: 'center',
                                 justifyContent: 'center'
@@ -730,6 +768,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         {listaOAsNivel.length > 0 ? (
                           <select
+                            disabled={!puedeEditarPauta}
                             value={oaActual}
                             onChange={(e) => actualizarItem(p, 'oa', e.target.value)}
                             title={descActual || `Selecciona un OA de ${asignaturaEfectiva}`}
@@ -758,6 +797,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                           <input
                             type="text"
                             placeholder="OA"
+                            disabled={!puedeEditarPauta}
                             value={oaActual}
                             onChange={(e) => actualizarItem(p, 'oa', e.target.value)}
                             style={{ width: '62px', padding: '5px 5px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11.5px' }}
@@ -765,6 +805,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                         )}
 
                         <select
+                          disabled={!puedeEditarPauta}
                           value={puntajeActual}
                           onChange={(e) => actualizarItem(p, 'puntaje', Number(e.target.value))}
                           title="Puntaje de la pregunta (0 pts = Anulada)"
@@ -787,25 +828,27 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                           <option value={5}>5 pts</option>
                         </select>
 
-                        <button
-                          type="button"
-                          onClick={() => eliminarPreguntaIndividual(p)}
-                          title={`Eliminar pregunta ${p}`}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#94a3b8',
-                            cursor: 'pointer',
-                            padding: '4px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            borderRadius: '6px'
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.color = '#dc2626'; e.currentTarget.style.background = '#fee2e2'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.background = 'transparent'; }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {puedeEditarPauta && (
+                          <button
+                            type="button"
+                            onClick={() => eliminarPreguntaIndividual(p)}
+                            title={`Eliminar pregunta ${p}`}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: '#94a3b8',
+                              cursor: 'pointer',
+                              padding: '4px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              borderRadius: '6px'
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.color = '#dc2626'; e.currentTarget.style.background = '#fee2e2'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.background = 'transparent'; }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -848,6 +891,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                       <input
                         type="text"
                         placeholder="Valor exacto (ej: 42 o -3,5)"
+                        disabled={!puedeEditarPauta}
                         value={respExacta}
                         onChange={(e) => actualizarItem(p, 'respuestaExacta', e.target.value)}
                         style={{
@@ -866,6 +910,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                       <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                         {listaOAsNivel.length > 0 ? (
                           <select
+                            disabled={!puedeEditarPauta}
                             value={oaActual}
                             onChange={(e) => actualizarItem(p, 'oa', e.target.value)}
                             title={descActual || `Selecciona un OA de ${asignaturaEfectiva}`}
@@ -891,6 +936,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                           <input
                             type="text"
                             placeholder="OA"
+                            disabled={!puedeEditarPauta}
                             value={oaActual}
                             onChange={(e) => actualizarItem(p, 'oa', e.target.value)}
                             style={{ width: '62px', padding: '5px 5px', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '11.5px' }}
@@ -898,6 +944,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                         )}
 
                         <select
+                          disabled={!puedeEditarPauta}
                           value={puntajeActual}
                           onChange={(e) => actualizarItem(p, 'puntaje', Number(e.target.value))}
                           style={{
@@ -918,25 +965,27 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                           <option value={5}>5 pts</option>
                         </select>
 
-                        <button
-                          type="button"
-                          onClick={() => eliminarPreguntaIndividual(p)}
-                          title={`Eliminar pregunta ${p}`}
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#94a3b8',
-                            cursor: 'pointer',
-                            padding: '4px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            borderRadius: '6px'
-                          }}
-                          onMouseEnter={(e) => { e.currentTarget.style.color = '#dc2626'; e.currentTarget.style.background = '#fee2e2'; }}
-                          onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.background = 'transparent'; }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {puedeEditarPauta && (
+                          <button
+                            type="button"
+                            onClick={() => eliminarPreguntaIndividual(p)}
+                            title={`Eliminar pregunta ${p}`}
+                            style={{
+                              background: 'transparent',
+                              border: 'none',
+                              color: '#94a3b8',
+                              cursor: 'pointer',
+                              padding: '4px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              borderRadius: '6px'
+                            }}
+                            onMouseEnter={(e) => { e.currentTarget.style.color = '#dc2626'; e.currentTarget.style.background = '#fee2e2'; }}
+                            onMouseLeave={(e) => { e.currentTarget.style.color = '#94a3b8'; e.currentTarget.style.background = 'transparent'; }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1009,26 +1058,28 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                             gap: '6px'
                           }}
                         >
-                          <Settings2 size={15} /> Configurar Pregunta y Rúbrica IA
+                          <Settings2 size={15} /> {puedeEditarPauta ? 'Configurar Pregunta y Rúbrica IA' : 'Ver Pregunta y Rúbrica'}
                         </button>
 
-                        <button
-                          type="button"
-                          onClick={() => eliminarPreguntaIndividual(p)}
-                          title={`Eliminar pregunta ${p}`}
-                          style={{
-                            background: '#ffffff',
-                            border: '1px solid #fecaca',
-                            color: '#dc2626',
-                            cursor: 'pointer',
-                            padding: '7px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            borderRadius: '8px'
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
+                        {puedeEditarPauta && (
+                          <button
+                            type="button"
+                            onClick={() => eliminarPreguntaIndividual(p)}
+                            title={`Eliminar pregunta ${p}`}
+                            style={{
+                              background: '#ffffff',
+                              border: '1px solid #fecaca',
+                              color: '#dc2626',
+                              cursor: 'pointer',
+                              padding: '7px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              borderRadius: '8px'
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -1093,6 +1144,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                     Renglones en la hoja
                   </label>
                   <select
+                    disabled={!puedeEditarPauta}
                     value={Number(itemModalDesarrollo?.lineas || 5)}
                     onChange={(e) => actualizarItem(modalDesarrolloNum, 'lineas', Number(e.target.value))}
                     style={{ width: '100%', padding: '7px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', fontWeight: '700', background: '#ffffff' }}
@@ -1110,6 +1162,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                     Niveles de graduación
                   </label>
                   <select
+                    disabled={!puedeEditarPauta}
                     value={Number(itemModalDesarrollo?.cantidadNiveles || itemModalDesarrollo?.rubrica?.length || 3)}
                     onChange={(e) => actualizarItem(modalDesarrolloNum, 'cantidadNiveles', Number(e.target.value))}
                     style={{ width: '100%', padding: '7px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', fontWeight: '700', background: '#ffffff' }}
@@ -1126,6 +1179,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                     Puntaje máximo
                   </label>
                   <select
+                    disabled={!puedeEditarPauta}
                     value={obtenerPuntajeItem(itemModalDesarrollo)}
                     onChange={(e) => actualizarItem(modalDesarrolloNum, 'puntaje', Number(e.target.value))}
                     style={{ width: '100%', padding: '7px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', fontWeight: '800', background: '#ffffff' }}
@@ -1142,6 +1196,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                   </label>
                   {listaOAsNivel.length > 0 ? (
                     <select
+                      disabled={!puedeEditarPauta}
                       value={itemModalDesarrollo?.oa || ''}
                       onChange={(e) => actualizarItem(modalDesarrolloNum, 'oa', e.target.value)}
                       style={{ width: '100%', padding: '7px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', fontWeight: '700', background: '#ffffff' }}
@@ -1157,6 +1212,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                     <input
                       type="text"
                       placeholder="Ej: OA 4"
+                      disabled={!puedeEditarPauta}
                       value={itemModalDesarrollo?.oa || ''}
                       onChange={(e) => actualizarItem(modalDesarrolloNum, 'oa', e.target.value)}
                       style={{ width: '100%', padding: '7px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', boxSizing: 'border-box' }}
@@ -1171,31 +1227,34 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                     Enunciado o problema de la Pregunta {modalDesarrolloNum}:
                   </label>
 
-                  <button
-                    type="button"
-                    onClick={() => generarRubricaConIA(modalDesarrolloNum)}
-                    disabled={generandoIaPregunta === modalDesarrolloNum}
-                    style={{
-                      background: generandoIaPregunta === modalDesarrolloNum ? '#a78bfa' : '#7c3aed',
-                      color: '#ffffff',
-                      border: 'none',
-                      borderRadius: '8px',
-                      padding: '8px 14px',
-                      fontSize: '13px',
-                      fontWeight: '700',
-                      cursor: generandoIaPregunta === modalDesarrolloNum ? 'wait' : 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}
-                  >
-                    <Sparkles size={15} />
-                    {generandoIaPregunta === modalDesarrolloNum ? 'Generando rúbrica con IA...' : 'Generar rúbrica con IA'}
-                  </button>
+                  {puedeEditarPauta && (
+                    <button
+                      type="button"
+                      onClick={() => generarRubricaConIA(modalDesarrolloNum)}
+                      disabled={generandoIaPregunta === modalDesarrolloNum}
+                      style={{
+                        background: generandoIaPregunta === modalDesarrolloNum ? '#a78bfa' : '#7c3aed',
+                        color: '#ffffff',
+                        border: 'none',
+                        borderRadius: '8px',
+                        padding: '8px 14px',
+                        fontSize: '13px',
+                        fontWeight: '700',
+                        cursor: generandoIaPregunta === modalDesarrolloNum ? 'wait' : 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px'
+                      }}
+                    >
+                      <Sparkles size={15} />
+                      {generandoIaPregunta === modalDesarrolloNum ? 'Generando rúbrica con IA...' : 'Generar rúbrica con IA'}
+                    </button>
+                  )}
                 </div>
 
                 <textarea
                   rows={3}
+                  disabled={!puedeEditarPauta}
                   placeholder={config.pdfPruebaUrl
                     ? `Escribe aquí el enunciado de la pregunta ${modalDesarrolloNum} o déjalo vacío y presiona "Generar rúbrica con IA" para extraerla del PDF adjunto...`
                     : `Escribe aquí el enunciado completo de la pregunta ${modalDesarrolloNum}...`}
@@ -1215,7 +1274,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
 
               <div>
                 <div style={{ fontSize: '13px', fontWeight: '800', color: '#4c1d95', marginBottom: '8px' }}>
-                  Niveles y criterios de evaluación (puedes editar textos y puntajes):
+                  Niveles y criterios de evaluación:
                 </div>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -1238,6 +1297,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
                         <input
                           type="text"
+                          disabled={!puedeEditarPauta}
                           value={niv.nivel}
                           onChange={(e) => actualizarNivelRubrica(modalDesarrolloNum, idxNiv, 'nivel', e.target.value)}
                           style={{
@@ -1259,6 +1319,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
                             step="0.5"
                             min="0"
                             max={obtenerPuntajeItem(itemModalDesarrollo)}
+                            disabled={!puedeEditarPauta}
                             value={niv.puntaje}
                             onChange={(e) => actualizarNivelRubrica(modalDesarrolloNum, idxNiv, 'puntaje', e.target.value)}
                             style={{
@@ -1277,6 +1338,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
 
                       <textarea
                         rows={2}
+                        disabled={!puedeEditarPauta}
                         placeholder={`Describe qué debe lograr el estudiante para obtener el nivel "${niv.nivel}"...`}
                         value={niv.descriptor || ''}
                         onChange={(e) => actualizarNivelRubrica(modalDesarrolloNum, idxNiv, 'descriptor', e.target.value)}
@@ -1321,7 +1383,7 @@ export default function PautaEditor({ config, setConfig, nivelNombre = '', asign
         </div>
       )}
 
-      {modalAgregarAbierto && (
+      {modalAgregarAbierto && puedeEditarPauta && (
         <div
           onClick={() => setModalAgregarAbierto(false)}
           style={{

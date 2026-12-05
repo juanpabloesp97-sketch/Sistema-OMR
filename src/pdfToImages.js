@@ -4,6 +4,12 @@ import jsQR from 'jsqr';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
 
+function limpiarCanvas(canvas) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
 function decodificarDesdeImageData(imgData, w, h) {
   const code = jsQR(imgData.data, w, h, { inversionAttempts: 'attemptBoth' });
   if (code && code.data) {
@@ -27,6 +33,7 @@ function decodificarDesdeImageData(imgData, w, h) {
 function buscarQrEnCanvas(canvas) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const { width, height } = canvas;
+  if (!width || !height) return null;
 
   const cropX = Math.floor(width * 0.48);
   const cropY = 0;
@@ -60,6 +67,7 @@ function buscarQrEnCanvas(canvas) {
   sCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, smallW, smallH);
   const smallData = sCtx.getImageData(0, 0, smallW, smallH);
   qrDetectado = decodificarDesdeImageData(smallData, smallW, smallH);
+  limpiarCanvas(smallCanvas);
   if (qrDetectado) return qrDetectado;
 
   const fullData = ctx.getImageData(0, 0, width, height);
@@ -67,65 +75,83 @@ function buscarQrEnCanvas(canvas) {
 }
 
 export async function convertirPdfAImagenes(pdfFile, onProgreso = null) {
+  if (!pdfFile) return [];
+
   const arrayBuffer = await pdfFile.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   const totalPaginas = pdf.numPages;
   const archivosImagenes = [];
 
-  for (let numPag = 1; numPag <= totalPaginas; numPag++) {
-    if (onProgreso) onProgreso(numPag, totalPaginas);
+  try {
+    for (let numPag = 1; numPag <= totalPaginas; numPag++) {
+      if (typeof onProgreso === 'function') onProgreso(numPag, totalPaginas);
 
-    const page = await pdf.getPage(numPag);
-    const viewport = page.getViewport({ scale: 2.2 });
+      const page = await pdf.getPage(numPag);
+      const viewport = page.getViewport({ scale: 2.2 });
 
-    const canvas = document.createElement('canvas');
-    const context = canvas.getContext('2d', { willReadFrequently: true });
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
+      const canvas = document.createElement('canvas');
+      const context = canvas.getContext('2d', { willReadFrequently: true });
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
 
-    await page.render({ canvasContext: context, viewport }).promise;
+      await page.render({ canvasContext: context, viewport }).promise;
 
-    let qrDetectado = buscarQrEnCanvas(canvas);
+      let qrDetectado = buscarQrEnCanvas(canvas);
 
-    if (!qrDetectado) {
-      for (const grados of [90, 180, 270]) {
-        const rotCanvas = document.createElement('canvas');
-        const esVertical = grados === 90 || grados === 270;
-        rotCanvas.width = esVertical ? canvas.height : canvas.width;
-        rotCanvas.height = esVertical ? canvas.width : canvas.height;
-        const rCtx = rotCanvas.getContext('2d', { willReadFrequently: true });
-        rCtx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
-        rCtx.rotate((grados * Math.PI) / 180);
-        rCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+      if (!qrDetectado) {
+        for (const grados of [90, 180, 270]) {
+          const rotCanvas = document.createElement('canvas');
+          const esVertical = grados === 90 || grados === 270;
+          rotCanvas.width = esVertical ? canvas.height : canvas.width;
+          rotCanvas.height = esVertical ? canvas.width : canvas.height;
+          const rCtx = rotCanvas.getContext('2d', { willReadFrequently: true });
+          rCtx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+          rCtx.rotate((grados * Math.PI) / 180);
+          rCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
 
-        qrDetectado = buscarQrEnCanvas(rotCanvas);
-        if (qrDetectado) break;
+          qrDetectado = buscarQrEnCanvas(rotCanvas);
+          limpiarCanvas(rotCanvas);
+          if (qrDetectado) break;
+        }
+      }
+
+      if (!qrDetectado) {
+        const textContent = await page.getTextContent();
+        const textoPagina = textContent.items.map((item) => item.str).join(' ');
+        const matchEst =
+          textoPagina.match(/Nombre:\s*(.+?)\s*RUT:/i) ||
+          textoPagina.match(/Estudiante:\s*(.+?)\s*RUT:/i);
+        const matchRut = textoPagina.match(/RUT:\s*([0-9kK.\-]+)/i);
+        const matchCurso = textoPagina.match(
+          /Curso:\s*([^\s].*?)(?=\s+(?:PÁGINA|INSTRUCCIONES|SECCIÓN|1\.)|$)/i
+        );
+        const matchPag = textoPagina.match(/Pág\.\s*(\d+)\s*\/\s*(\d+)/i);
+
+        if (matchRut || matchEst) {
+          qrDetectado = {
+            r: matchRut ? matchRut[1].trim() : 'Sin RUT',
+            n: matchEst ? matchEst[1].trim() : `Estudiante Pág. ${numPag}`,
+            c: matchCurso ? matchCurso[1].trim() : '',
+            p: matchPag ? Number(matchPag[1]) : 1,
+            tp: matchPag ? Number(matchPag[2]) : 1
+          };
+        }
+      }
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+      page.cleanup();
+      limpiarCanvas(canvas);
+
+      if (blob) {
+        const imageFile = new File([blob], `${pdfFile.name}_pag_${numPag}.jpg`, {
+          type: 'image/jpeg'
+        });
+        imageFile.qrPreDetectado = qrDetectado;
+        archivosImagenes.push(imageFile);
       }
     }
-
-    if (!qrDetectado) {
-      const textContent = await page.getTextContent();
-      const textoPagina = textContent.items.map((item) => item.str).join(' ');
-      const matchEst = textoPagina.match(/Nombre:\s*(.+?)\s*RUT:/i) || textoPagina.match(/Estudiante:\s*(.+?)\s*RUT:/i);
-      const matchRut = textoPagina.match(/RUT:\s*([0-9kK.\-]+)/i);
-      const matchCurso = textoPagina.match(/Curso:\s*([^\s].*?)(?:\s+PÁGINA|\s+INSTRUCCIONES|\s+SECCIÓN|\s+1\.|$)/i);
-      const matchPag = textoPagina.match(/Pág\.\s*(\d+)\s*\/\s*(\d+)/i);
-
-      if (matchRut || matchEst) {
-        qrDetectado = {
-          r: matchRut ? matchRut[1].trim() : 'Sin RUT',
-          n: matchEst ? matchEst[1].trim() : `Estudiante Pág. ${numPag}`,
-          c: matchCurso ? matchCurso[1].trim() : '',
-          p: matchPag ? Number(matchPag[1]) : 1,
-          tp: matchPag ? Number(matchPag[2]) : 1
-        };
-      }
-    }
-
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85));
-    const imageFile = new File([blob], `${pdfFile.name}_pag_${numPag}.jpg`, { type: 'image/jpeg' });
-    imageFile.qrPreDetectado = qrDetectado;
-    archivosImagenes.push(imageFile);
+  } finally {
+    await pdf.destroy();
   }
 
   return archivosImagenes;

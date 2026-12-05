@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Lock, Mail, LogIn, AlertCircle, KeyRound, CheckCircle2, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -14,6 +14,7 @@ export default function Login() {
   const [cargando, setCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [okMsg, setOkMsg] = useState('');
+  const redirectTimeoutRef = useRef(null);
 
   useEffect(() => {
     if (!supabase) return;
@@ -27,12 +28,25 @@ export default function Login() {
     return () => subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    return () => {
+      if (redirectTimeoutRef.current) {
+        clearTimeout(redirectTimeoutRef.current);
+      }
+    };
+  }, []);
+
   const iniciarSesion = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     setOkMsg('');
-    setCargando(true);
 
+    if (!supabase) {
+      setErrorMsg('No hay conexión configurada con el servicio de autenticación.');
+      return;
+    }
+
+    setCargando(true);
     try {
       const { error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
@@ -53,8 +67,13 @@ export default function Login() {
     e.preventDefault();
     setErrorMsg('');
     setOkMsg('');
-    setCargando(true);
 
+    if (!supabase) {
+      setErrorMsg('No hay conexión configurada con el servicio de autenticación.');
+      return;
+    }
+
+    setCargando(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
         redirectTo: window.location.origin
@@ -75,6 +94,12 @@ export default function Login() {
   const guardarClaveRecuperada = async (e) => {
     e.preventDefault();
     setErrorMsg('');
+
+    if (!supabase) {
+      setErrorMsg('No hay conexión configurada con el servicio de autenticación.');
+      return;
+    }
+
     if (nuevaPassword.length < 6) {
       setErrorMsg('La nueva contraseña debe tener al menos 6 caracteres.');
       return;
@@ -90,8 +115,11 @@ export default function Login() {
       if (error) {
         setErrorMsg('Error al actualizar contraseña: ' + error.message);
       } else {
+        if (window.location.hash) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
         setOkMsg('¡Contraseña actualizada con éxito! Redirigiendo...');
-        setTimeout(() => {
+        redirectTimeoutRef.current = setTimeout(() => {
           window.location.href = window.location.origin;
         }, 1200);
       }
@@ -230,7 +258,7 @@ export default function Login() {
                     setErrorMsg('');
                     setOkMsg('');
                   }}
-                  style={{ background: 'transparent', border: 'none', color: '#2563eb', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer', padding: 0 }}
+                  style={{ background: 'transparent', border: 'none', color: 'var(--color-colegio, #2563eb)', fontSize: '12.5px', fontWeight: '600', cursor: 'pointer', padding: 0 }}
                 >
                   ¿Olvidaste tu contraseña?
                 </button>
@@ -261,7 +289,7 @@ export default function Login() {
               disabled={cargando}
               style={{
                 marginTop: '6px',
-                background: cargando ? '#94a3b8' : '#2563eb',
+                background: cargando ? '#94a3b8' : 'var(--color-colegio, #2563eb)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '10px',
@@ -304,7 +332,7 @@ export default function Login() {
               type="submit"
               disabled={cargando}
               style={{
-                background: cargando ? '#94a3b8' : '#2563eb',
+                background: cargando ? '#94a3b8' : 'var(--color-colegio, #2563eb)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: '10px',

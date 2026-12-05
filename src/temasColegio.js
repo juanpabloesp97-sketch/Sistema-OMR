@@ -1,3 +1,12 @@
+export const COLOR_PREDETERMINADO = '#143a82';
+
+export const TEMA_PASTEL_PREDETERMINADO = {
+  colorFondo: '#f8fafc',
+  colorRectangulos: '#eff6ff',
+  colorBoton: '#dbeafe',
+  colorSidebar: '#f1f5f9'
+};
+
 export const PALETAS_COLEGIO = [
   {
     id: 'azul_institucional',
@@ -56,8 +65,6 @@ export const PALETAS_COLEGIO = [
   }
 ];
 
-export const COLOR_PREDETERMINADO = '#143a82';
-
 export function normalizarColorHex(valor, respaldo = COLOR_PREDETERMINADO) {
   if (!valor || typeof valor !== 'string') return respaldo;
   const limpio = valor.trim();
@@ -77,4 +84,25 @@ export function obtenerPaletaPorId(temaId) {
   return (
     PALETAS_COLEGIO.find((p) => p.id === temaId) || PALETAS_COLEGIO[0]
   );
+}
+
+export function obtenerTemaPastelColegio(colegio = null) {
+  return {
+    colorFondo: normalizarColorHex(
+      colegio?.color_fondo_pastel,
+      TEMA_PASTEL_PREDETERMINADO.colorFondo
+    ),
+    colorRectangulos: normalizarColorHex(
+      colegio?.color_rectangulos_pastel,
+      TEMA_PASTEL_PREDETERMINADO.colorRectangulos
+    ),
+    colorBoton: normalizarColorHex(
+      colegio?.color_boton_pastel,
+      TEMA_PASTEL_PREDETERMINADO.colorBoton
+    ),
+    colorSidebar: normalizarColorHex(
+      colegio?.color_sidebar_pastel,
+      TEMA_PASTEL_PREDETERMINADO.colorSidebar
+    )
+  };
 }

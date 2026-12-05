@@ -4,7 +4,7 @@ import { jsPDF } from 'jspdf';
 import {
   BarChart3, Download, ArrowUpDown, ArrowUp, ArrowDown, X, FileText,
   CheckCircle2, XCircle, MinusCircle, SlidersHorizontal, ExternalLink,
-  Search, Eye, Save, ZoomIn, Table, AlertTriangle, ArrowRight, Check,
+  Search, Eye, Save, ZoomIn, Table, AlertTriangle, ArrowRight, ArrowLeft, Check,
   Sparkles, FileCheck2, ChevronDown, ChevronRight
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
@@ -33,8 +33,15 @@ export default function AnalisisPanel({
   config = {},
   onActualizarRespuesta,
   puedeEditar = true,
+  puedeRevisarIa,
+  puedeRevisarDudas,
+  puedeEditarRespuestas,
   esVistaNivelCompleto = false
 }) {
+  const permitirRevisarIa = puedeRevisarIa !== undefined ? Boolean(puedeRevisarIa) : Boolean(puedeEditar);
+  const permitirRevisarDudas = puedeRevisarDudas !== undefined ? Boolean(puedeRevisarDudas) : Boolean(puedeEditar);
+  const permitirEditarRespuestas = puedeEditarRespuestas !== undefined ? Boolean(puedeEditarRespuestas) : Boolean(puedeEditar);
+
   const [cortes, setCortes] = useState({
     muyBueno: 85,
     bueno: 72,
@@ -64,6 +71,7 @@ export default function AnalisisPanel({
   const [modalItemNum, setModalItemNum] = useState(null);
   const [opcionSeleccionadaItem, setOpcionSeleccionadaItem] = useState(null);
   const [modalAlumnoId, setModalAlumnoId] = useState(null);
+  const [origenModalAlumno, setOrigenModalAlumno] = useState(null);
   const [modalTableroMaestro, setModalTableroMaestro] = useState(false);
 
   const [modalDudasAbierto, setModalDudasAbierto] = useState(false);
@@ -643,12 +651,30 @@ export default function AnalisisPanel({
     setPdfPruebaNombre(file.name);
   };
 
-  const abrirModalAlumno = async (al) => {
+  const abrirModalAlumno = async (al, origen = null) => {
+    setOrigenModalAlumno(origen);
     setModalAlumnoId(al.id);
     setRespuestasEditadas({ ...(al.respuestas || {}) });
     setEditandoRespuestas(false);
     setZoomImagen(false);
     await asegurarImagenResultado(al);
+  };
+
+  const cerrarModalAlumno = () => {
+    setModalAlumnoId(null);
+    setOrigenModalAlumno(null);
+  };
+
+  const volverDesdeModalAlumno = () => {
+    const origen = origenModalAlumno;
+    setModalAlumnoId(null);
+    setOrigenModalAlumno(null);
+    if (!origen) return;
+    if (origen.tipo === 'tablero') {
+      setModalTableroMaestro(true);
+    } else if (origen.tipo === 'grupo' && origen.grupo) {
+      setModalGrupo(origen.grupo);
+    }
   };
 
   const guardarCambiosAlumno = async () => {
@@ -1140,7 +1166,7 @@ export default function AnalisisPanel({
           </div>
 
           <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            {puedeEditar && pendientesRevisionIA.length > 0 && (
+            {permitirRevisarIa && pendientesRevisionIA.length > 0 && (
               <button
                 type="button"
                 onClick={abrirModalRevisionIA}
@@ -1163,7 +1189,7 @@ export default function AnalisisPanel({
               </button>
             )}
 
-            {puedeEditar && (
+            {permitirRevisarDudas && (
               <button
                 type="button"
                 onClick={abrirModalDudas}
@@ -1782,7 +1808,7 @@ export default function AnalisisPanel({
           <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
               <p style={{ margin: 0, fontSize: '12.5px', color: '#2563eb', fontWeight: '600' }}>
-                Haz clic en el nombre de cualquier alumno para ver su hoja escaneada y editar sus respuestas
+                Haz clic en el nombre de cualquier alumno para ver su hoja escaneada {permitirEditarRespuestas ? 'y editar sus respuestas' : ''}
               </p>
 
               <div style={{ position: 'relative' }}>
@@ -2360,7 +2386,7 @@ export default function AnalisisPanel({
                       <td
                         onClick={() => {
                           setModalTableroMaestro(false);
-                          abrirModalAlumno(al);
+                          abrirModalAlumno(al, { tipo: 'tablero' });
                         }}
                         style={{
                           padding: '7px 10px',
@@ -2474,8 +2500,9 @@ export default function AnalisisPanel({
                   <div
                     key={est.id || i}
                     onClick={() => {
+                      const grupoActual = modalGrupo;
                       setModalGrupo(null);
-                      abrirModalAlumno(est);
+                      abrirModalAlumno(est, { tipo: 'grupo', grupo: grupoActual });
                     }}
                     style={{
                       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -2504,7 +2531,10 @@ export default function AnalisisPanel({
 
       {itemActivoModal && (
         <div
-          onClick={() => setModalItemNum(null)}
+          onClick={() => {
+            setModalItemNum(null);
+            setOpcionSeleccionadaItem(null);
+          }}
           style={{
             position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.6)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 50, padding: '16px'
@@ -2521,6 +2551,19 @@ export default function AnalisisPanel({
           >
             <div style={{ padding: '16px 22px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {opcionSeleccionadaItem && (
+                  <button
+                    type="button"
+                    onClick={() => setOpcionSeleccionadaItem(null)}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '6px 10px',
+                      borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc',
+                      fontSize: '12px', fontWeight: '700', color: '#1e293b', cursor: 'pointer'
+                    }}
+                  >
+                    <ArrowLeft size={14} /> Atrás
+                  </button>
+                )}
                 <span style={{ background: '#2563eb', color: '#ffffff', padding: '5px 12px', borderRadius: '8px', fontWeight: '800', fontSize: '15px' }}>
                   P{itemActivoModal.numero}
                 </span>
@@ -2550,7 +2593,10 @@ export default function AnalisisPanel({
                   </a>
                 )}
                 <button
-                  onClick={() => setModalItemNum(null)}
+                  onClick={() => {
+                    setModalItemNum(null);
+                    setOpcionSeleccionadaItem(null);
+                  }}
                   style={{ background: '#f1f5f9', border: 'none', borderRadius: '8px', padding: '6px', cursor: 'pointer' }}
                 >
                   <X size={18} color="#475569" />
@@ -2598,7 +2644,7 @@ export default function AnalisisPanel({
                   </div>
                 )}
 
-                {itemActivoModal.tipo === 'alternativa' && (
+                {itemActivoModal.tipo === 'alternativa' && !opcionSeleccionadaItem && (
                   <div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
                       <span style={{ fontSize: '12px', fontWeight: '800', color: '#475569', textTransform: 'uppercase' }}>
@@ -2612,16 +2658,15 @@ export default function AnalisisPanel({
                         const alumnosOp = itemActivoModal.porOpcion[op] || [];
                         const pctOp = totalAlumnos > 0 ? Math.round((alumnosOp.length / totalAlumnos) * 100) : 0;
                         const esCorrecta = !itemActivoModal.anulada && itemActivoModal.clavesCorrectas.includes(op);
-                        const activa = opcionSeleccionadaItem === op;
 
                         return (
                           <div
                             key={op}
-                            onClick={() => setOpcionSeleccionadaItem(activa ? null : op)}
+                            onClick={() => setOpcionSeleccionadaItem(op)}
                             style={{
                               padding: '10px 12px',
                               borderRadius: '10px',
-                              border: activa ? '2px solid #2563eb' : esCorrecta ? '1px solid #86efac' : '1px solid #e2e8f0',
+                              border: esCorrecta ? '1px solid #86efac' : '1px solid #e2e8f0',
                               background: esCorrecta ? '#f0fdf4' : '#ffffff',
                               cursor: 'pointer'
                             }}
@@ -2651,11 +2696,11 @@ export default function AnalisisPanel({
                       })}
 
                       <div
-                        onClick={() => setOpcionSeleccionadaItem(opcionSeleccionadaItem === 'OMITIDA' ? null : 'OMITIDA')}
+                        onClick={() => setOpcionSeleccionadaItem('OMITIDA')}
                         style={{
                           padding: '10px 12px',
                           borderRadius: '10px',
-                          border: opcionSeleccionadaItem === 'OMITIDA' ? '2px solid #2563eb' : '1px solid #e2e8f0',
+                          border: '1px solid #e2e8f0',
                           background: '#f8fafc',
                           cursor: 'pointer'
                         }}
@@ -2673,17 +2718,30 @@ export default function AnalisisPanel({
 
                 {opcionSeleccionadaItem && itemActivoModal.tipo === 'alternativa' && (
                   <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '10px', padding: '12px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: '800', color: '#1e40af', marginBottom: '6px' }}>
-                      {opcionSeleccionadaItem === 'OMITIDA'
-                        ? 'Estudiantes que omitieron o marcaron doble:'
-                        : `Estudiantes que marcaron la alternativa ${opcionSeleccionadaItem}:`}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <div style={{ fontSize: '12px', fontWeight: '800', color: '#1e40af' }}>
+                        {opcionSeleccionadaItem === 'OMITIDA'
+                          ? 'Estudiantes que omitieron o marcaron doble:'
+                          : `Estudiantes que marcaron la alternativa ${opcionSeleccionadaItem}:`}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setOpcionSeleccionadaItem(null)}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: '4px', padding: '4px 8px',
+                          borderRadius: '6px', border: '1px solid #93c5fd', background: '#ffffff',
+                          fontSize: '11.5px', fontWeight: '700', color: '#1d4ed8', cursor: 'pointer'
+                        }}
+                      >
+                        <ArrowLeft size={12} /> Atrás
+                      </button>
                     </div>
-                    <div style={{ maxHeight: '110px', overflowY: 'auto', fontSize: '12.5px', color: '#1e293b' }}>
+                    <div style={{ maxHeight: '180px', overflowY: 'auto', fontSize: '12.5px', color: '#1e293b' }}>
                       {(opcionSeleccionadaItem === 'OMITIDA'
                         ? [...itemActivoModal.omitidasList, ...itemActivoModal.doblesList]
                         : itemActivoModal.porOpcion[opcionSeleccionadaItem] || []
                       ).map((st, idx) => (
-                        <div key={idx} style={{ padding: '3px 0', borderBottom: '1px solid #dbeafe' }}>
+                        <div key={idx} style={{ padding: '4px 0', borderBottom: '1px solid #dbeafe' }}>
                           - {st.nombre} ({st.curso || '-'})
                         </div>
                       ))}
@@ -2722,7 +2780,7 @@ export default function AnalisisPanel({
 
       {modalAlumno && (
         <div
-          onClick={() => setModalAlumnoId(null)}
+          onClick={cerrarModalAlumno}
           style={{
             position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.65)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px'
@@ -2738,17 +2796,32 @@ export default function AnalisisPanel({
             }}
           >
             <div style={{ padding: '18px 24px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                  {modalAlumno.nombre}
-                </h3>
-                <div style={{ fontSize: '13px', color: '#64748b', marginTop: '3px' }}>
-                  RUT: {modalAlumno.rut} &nbsp;|&nbsp; Curso: {modalAlumno.curso || '-'} &nbsp;|&nbsp; Puntaje: <strong>{modalAlumno.puntaje}/{modalAlumno.total}</strong> &nbsp;|&nbsp; Nota: <strong style={{ color: Number(modalAlumno.nota) >= notaAprob ? '#16a34a' : '#dc2626' }}>{Number(modalAlumno.nota).toFixed(1)}</strong>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                {origenModalAlumno && (
+                  <button
+                    type="button"
+                    onClick={volverDesdeModalAlumno}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 12px',
+                      borderRadius: '8px', border: '1px solid #cbd5e1', background: '#f8fafc',
+                      fontSize: '12.5px', fontWeight: '700', color: '#1e293b', cursor: 'pointer'
+                    }}
+                  >
+                    <ArrowLeft size={15} /> Atrás
+                  </button>
+                )}
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+                    {modalAlumno.nombre}
+                  </h3>
+                  <div style={{ fontSize: '13px', color: '#64748b', marginTop: '3px' }}>
+                    RUT: {modalAlumno.rut} &nbsp;|&nbsp; Curso: {modalAlumno.curso || '-'} &nbsp;|&nbsp; Puntaje: <strong>{modalAlumno.puntaje}/{modalAlumno.total}</strong> &nbsp;|&nbsp; Nota: <strong style={{ color: Number(modalAlumno.nota) >= notaAprob ? '#16a34a' : '#dc2626' }}>{Number(modalAlumno.nota).toFixed(1)}</strong>
+                  </div>
                 </div>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                {editandoRespuestas && puedeEditar && (
+                {editandoRespuestas && (permitirEditarRespuestas || permitirRevisarIa) && (
                   <button
                     onClick={guardarCambiosAlumno}
                     disabled={guardandoEdicion}
@@ -2764,7 +2837,7 @@ export default function AnalisisPanel({
                 )}
 
                 <button
-                  onClick={() => setModalAlumnoId(null)}
+                  onClick={cerrarModalAlumno}
                   style={{ background: '#f1f5f9', border: 'none', borderRadius: '8px', padding: '8px 12px', cursor: 'pointer' }}
                 >
                   <X size={18} color="#475569" />
@@ -2798,9 +2871,11 @@ export default function AnalisisPanel({
                   })}
                 </div>
 
-                {puedeEditar && (
+                {(permitirEditarRespuestas || permitirRevisarIa) && (
                   <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155', marginBottom: '10px' }}>
-                    Haz clic en una alternativa o puntaje para ajustar manualmente:
+                    {permitirEditarRespuestas
+                      ? 'Haz clic en una alternativa o puntaje para ajustar manualmente:'
+                      : 'Solo revisión de desarrollo/completación habilitada (alternativas bloqueadas para tu perfil):'}
                   </div>
                 )}
 
@@ -2845,7 +2920,7 @@ export default function AnalisisPanel({
                               <button
                                 key={pVal}
                                 type="button"
-                                disabled={!puedeEditar}
+                                disabled={!permitirRevisarIa}
                                 onClick={() => {
                                   const base = editandoRespuestas ? respuestasEditadas : { ...(modalAlumno.respuestas || {}) };
                                   const iaPrev = { ...(base._ia || {}) };
@@ -2859,7 +2934,7 @@ export default function AnalisisPanel({
                                   fontSize: '11px',
                                   fontWeight: '800',
                                   borderRadius: '5px',
-                                  cursor: puedeEditar ? 'pointer' : 'not-allowed',
+                                  cursor: permitirRevisarIa ? 'pointer' : 'not-allowed',
                                   border: ptsActual === pVal ? '1px solid #6d28d9' : '1px solid #cbd5e1',
                                   background: ptsActual === pVal ? '#7c3aed' : '#ffffff',
                                   color: ptsActual === pVal ? '#ffffff' : '#334155'
@@ -2910,7 +2985,7 @@ export default function AnalisisPanel({
                               <button
                                 key={op}
                                 type="button"
-                                disabled={!puedeEditar}
+                                disabled={!permitirEditarRespuestas}
                                 onClick={() => {
                                   const base = editandoRespuestas
                                     ? respuestasEditadas
@@ -2925,7 +3000,8 @@ export default function AnalisisPanel({
                                   fontSize: '11px',
                                   fontWeight: '700',
                                   borderRadius: '5px',
-                                  cursor: puedeEditar ? 'pointer' : 'not-allowed',
+                                  cursor: permitirEditarRespuestas ? 'pointer' : 'not-allowed',
+                                  opacity: permitirEditarRespuestas ? 1 : 0.65,
                                   border: seleccionado ? '1px solid #1d4ed8' : '1px solid #cbd5e1',
                                   background: seleccionado ? '#2563eb' : '#ffffff',
                                   color: seleccionado ? '#ffffff' : '#334155'

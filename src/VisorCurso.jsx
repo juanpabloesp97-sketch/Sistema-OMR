@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import * as XLSX from 'xlsx';
 import {
   GraduationCap, Plus, Trash2, Upload, UserPlus, Users, FolderPlus,
@@ -78,10 +78,22 @@ export default function VisorCurso({
   anioEscolarActivo = 2026,
   onCambiarAnioEscolar
 }) {
-  const puedeCrearNiveles = esAdmin || Boolean(permisos?.crear_niveles);
-  const puedeCrearCursos = esAdmin || Boolean(permisos?.crear_cursos);
-  const puedeAgregarEstudiantes = esAdmin || Boolean(permisos?.agregar_estudiantes);
-  const puedeEliminarEstudiantes = esAdmin || Boolean(permisos?.eliminar_estudiantes);
+  const puedeCrearNiveles =
+    esAdmin ||
+    Boolean(permisos?.crear_niveles) ||
+    Boolean(permisos?.gestionar_estructura);
+  const puedeCrearCursos =
+    esAdmin ||
+    Boolean(permisos?.crear_cursos) ||
+    Boolean(permisos?.gestionar_estructura);
+  const puedeAgregarEstudiantes =
+    esAdmin ||
+    Boolean(permisos?.agregar_estudiantes) ||
+    Boolean(permisos?.agregar_estudiantes_asignados);
+  const puedeEliminarEstudiantes =
+    esAdmin ||
+    Boolean(permisos?.eliminar_estudiantes) ||
+    Boolean(permisos?.eliminar_estudiantes_asignados);
 
   const [estudiantes, setEstudiantes] = useState([]);
   const [seleccionados, setSeleccionados] = useState([]);
@@ -91,9 +103,8 @@ export default function VisorCurso({
   const [nuevoRut, setNuevoRut] = useState('');
   const [nuevoNombre, setNuevoNombre] = useState('');
 
-  // Estados del Asistente de Promoción de Año
   const [modalPromocionAbierto, setModalPromocionAbierto] = useState(false);
-  const [anioDestinoPromocion, setAnioDestinoPromocion] = useState(anioEscolarActivo + 1);
+  const [anioDestinoPromocion, setAnioDestinoPromocion] = useState(Number(anioEscolarActivo) + 1);
   const [planPromocionCursos, setPlanPromocionCursos] = useState([]);
   const [cursoExpandidoPromoId, setCursoExpandidoPromoId] = useState(null);
   const [repitentesIds, setRepitentesIds] = useState(new Set());
@@ -101,7 +112,7 @@ export default function VisorCurso({
   const [ejecutandoPromo, setEjecutandoPromo] = useState(false);
 
   useEffect(() => {
-    setAnioDestinoPromocion(anioEscolarActivo + 1);
+    setAnioDestinoPromocion(Number(anioEscolarActivo) + 1);
   }, [anioEscolarActivo]);
 
   useEffect(() => {
@@ -110,18 +121,9 @@ export default function VisorCurso({
     } else if (niveles.length === 0) {
       setNivelSeleccionado('');
     }
-  }, [niveles]);
+  }, [niveles, nivelSeleccionado]);
 
-  useEffect(() => {
-    setSeleccionados([]);
-    if (cursoActivoId) {
-      cargarEstudiantesCurso(cursoActivoId);
-    } else {
-      setEstudiantes([]);
-    }
-  }, [cursoActivoId]);
-
-  const cargarEstudiantesCurso = async (cursoId) => {
+  const cargarEstudiantesCurso = useCallback(async (cursoId) => {
     if (!supabase || !cursoId) return;
     const { data, error } = await supabase
       .from('estudiantes')
@@ -132,9 +134,17 @@ export default function VisorCurso({
     if (!error) {
       setEstudiantes(data || []);
     }
-  };
+  }, []);
 
-  // Abrir asistente de promoción de año
+  useEffect(() => {
+    setSeleccionados([]);
+    if (cursoActivoId) {
+      cargarEstudiantesCurso(cursoActivoId);
+    } else {
+      setEstudiantes([]);
+    }
+  }, [cursoActivoId, cargarEstudiantesCurso]);
+
   const abrirAsistentePromocion = async () => {
     if (!supabase) return;
     setModalPromocionAbierto(true);
@@ -143,7 +153,12 @@ export default function VisorCurso({
     setCursoExpandidoPromoId(null);
 
     try {
-      const idsCursos = cursos.map((c) => c.id);
+      const cursosAnio = cursos.filter(
+        (c) => Number(c.anio_escolar || anioEscolarActivo) === Number(anioEscolarActivo)
+      );
+      const baseCursos = cursosAnio.length > 0 ? cursosAnio : cursos;
+      const idsCursos = baseCursos.map((c) => c.id);
+
       let todosEstudiantesAnio = [];
       if (idsCursos.length > 0) {
         const { data } = await supabase
@@ -154,7 +169,7 @@ export default function VisorCurso({
         todosEstudiantesAnio = data || [];
       }
 
-      const plan = cursos.map((c) => {
+      const plan = baseCursos.map((c) => {
         const nivActual = niveles.find((n) => n.id === c.nivel_id);
         const calc = calcularSiguienteNivelYNombre(nivActual?.nombre || '', c.nombre, niveles);
         const alumnosCurso = todosEstudiantesAnio.filter((e) => e.curso_id === c.id);
@@ -187,7 +202,7 @@ export default function VisorCurso({
   const ejecutarPromocionDeAnio = async () => {
     if (!supabase) return;
     const anioNuevo = Number(anioDestinoPromocion);
-    if (!anioNuevo || anioNuevo <= anioEscolarActivo) {
+    if (!anioNuevo || anioNuevo <= Number(anioEscolarActivo)) {
       alert('El año escolar destino debe ser mayor al año actual.');
       return;
     }
@@ -202,12 +217,10 @@ export default function VisorCurso({
 
     setEjecutandoPromo(true);
     try {
-      // 1. Registrar el nuevo año escolar
       await supabase
         .from('anios_escolares')
         .upsert([{ anio: anioNuevo, activo: true, cerrado: false }], { onConflict: 'anio' });
 
-      // 2. Consultar cursos ya existentes en el año destino para evitar duplicados
       const { data: cursosExistentesDestino } = await supabase
         .from('cursos')
         .select('*')
@@ -218,14 +231,21 @@ export default function VisorCurso({
         mapaCursosDestino.set(`${cd.nivel_id}::${cd.nombre.trim().toLowerCase()}`, cd);
       });
 
-      const obtenerOCrearCursoDestino = async (nivelId, nombreCurso) => {
+      const obtenerOCrearCursoDestino = async (nivelId, nombreCurso, colegioIdOrigen = null) => {
         const clave = `${nivelId}::${nombreCurso.trim().toLowerCase()}`;
         if (mapaCursosDestino.has(clave)) {
           return mapaCursosDestino.get(clave);
         }
+        const payload = {
+          nivel_id: nivelId,
+          nombre: nombreCurso.trim(),
+          anio_escolar: anioNuevo
+        };
+        if (colegioIdOrigen) payload.colegio_id = colegioIdOrigen;
+
         const { data: creado, error } = await supabase
           .from('cursos')
-          .insert([{ nivel_id: nivelId, nombre: nombreCurso.trim(), anio_escolar: anioNuevo }])
+          .insert([payload])
           .select()
           .single();
 
@@ -238,16 +258,19 @@ export default function VisorCurso({
       let totalPromovidos = 0;
       let totalRepitentes = 0;
 
-      // 3. Procesar cada curso del plan
       for (const item of planPromocionCursos) {
         if (!item.incluir) continue;
 
         const alumnosPromovidos = item.estudiantes.filter((e) => !repitentesIds.has(e.id));
         const alumnosRepitentes = item.estudiantes.filter((e) => repitentesIds.has(e.id));
+        const colegioIdOrigen = item.cursoOrigen?.colegio_id || null;
 
-        // Si no es egresado (IV° Medio), crear curso promovido y trasladar promovidos
         if (!item.esEgresado && item.nivelDestinoId) {
-          const cursoDest = await obtenerOCrearCursoDestino(item.nivelDestinoId, item.nombreCursoDestino);
+          const cursoDest = await obtenerOCrearCursoDestino(
+            item.nivelDestinoId,
+            item.nombreCursoDestino,
+            colegioIdOrigen
+          );
           totalCursosCreados++;
 
           if (alumnosPromovidos.length > 0) {
@@ -261,11 +284,11 @@ export default function VisorCurso({
           }
         }
 
-        // Si hay repitentes, asegurar que exista el mismo curso en el nuevo año y matricularlos ahí
         if (alumnosRepitentes.length > 0) {
           const cursoMismoNivel = await obtenerOCrearCursoDestino(
             item.cursoOrigen.nivel_id,
-            item.cursoOrigen.nombre
+            item.cursoOrigen.nombre,
+            colegioIdOrigen
           );
           const filasRep = alumnosRepitentes.map((al) => ({
             curso_id: cursoMismoNivel.id,
@@ -279,12 +302,12 @@ export default function VisorCurso({
 
       setModalPromocionAbierto(false);
       alert(
-        `✅ Promoción a ${anioNuevo} completada:\n• ${totalCursosCreados} curso(s) habilitado(s)\n• ${totalPromovidos} estudiante(s) promovido(s)\n• ${totalRepitentes} estudiante(s) mantenido(s) en su nivel`
+        `Promoción a ${anioNuevo} completada:\n• ${totalCursosCreados} curso(s) habilitado(s)\n• ${totalPromovidos} estudiante(s) promovido(s)\n• ${totalRepitentes} estudiante(s) mantenido(s) en su nivel`
       );
 
       if (onCambiarAnioEscolar) {
         await onCambiarAnioEscolar(anioNuevo);
-      } else {
+      } else if (onRecargarEstructura) {
         onRecargarEstructura();
       }
     } catch (err) {
@@ -294,7 +317,6 @@ export default function VisorCurso({
     }
   };
 
-  // Crear Nivel
   const crearNivel = async (e) => {
     e.preventDefault();
     if (!puedeCrearNiveles || !nuevoNivel.trim() || !supabase) return;
@@ -310,10 +332,9 @@ export default function VisorCurso({
     }
     setNuevoNivel('');
     setNivelSeleccionado(data.id);
-    onRecargarEstructura();
+    if (onRecargarEstructura) onRecargarEstructura();
   };
 
-  // Eliminar Nivel
   const eliminarNivel = async () => {
     if (!puedeCrearNiveles || !nivelSeleccionado || !supabase) return;
     const nivelObj = niveles.find((n) => n.id === nivelSeleccionado);
@@ -335,22 +356,25 @@ export default function VisorCurso({
       setCursoActivoId('');
     }
     setNivelSeleccionado('');
-    onRecargarEstructura();
+    if (onRecargarEstructura) onRecargarEstructura();
   };
 
-  // Crear Curso en el año escolar activo
   const crearCurso = async (e) => {
     e.preventDefault();
     if (!puedeCrearCursos || !nuevoCurso.trim() || !nivelSeleccionado || !supabase) return;
+    const nivelSelObj = niveles.find((n) => n.id === nivelSeleccionado);
+    const payload = {
+      nivel_id: nivelSeleccionado,
+      nombre: nuevoCurso.trim(),
+      anio_escolar: Number(anioEscolarActivo)
+    };
+    if (nivelSelObj?.colegio_id) {
+      payload.colegio_id = nivelSelObj.colegio_id;
+    }
+
     const { data, error } = await supabase
       .from('cursos')
-      .insert([
-        {
-          nivel_id: nivelSeleccionado,
-          nombre: nuevoCurso.trim(),
-          anio_escolar: anioEscolarActivo
-        }
-      ])
+      .insert([payload])
       .select()
       .single();
 
@@ -360,22 +384,20 @@ export default function VisorCurso({
     }
     setNuevoCurso('');
     setCursoActivoId(data.id);
-    onRecargarEstructura();
+    if (onRecargarEstructura) onRecargarEstructura();
   };
 
-  // Eliminar Curso
   const eliminarCurso = async (id) => {
-    if (!puedeCrearCursos) return;
+    if (!puedeCrearCursos || !supabase) return;
     if (!confirm('¿Eliminar este curso completo y todos sus estudiantes?')) return;
     await supabase.from('cursos').delete().eq('id', id);
     if (cursoActivoId === id) setCursoActivoId('');
-    onRecargarEstructura();
+    if (onRecargarEstructura) onRecargarEstructura();
   };
 
-  // Agregar estudiante individual
   const agregarEstudiante = async (e) => {
     e.preventDefault();
-    if (!puedeAgregarEstudiantes || !nuevoRut.trim() || !nuevoNombre.trim() || !cursoActivoId) return;
+    if (!puedeAgregarEstudiantes || !nuevoRut.trim() || !nuevoNombre.trim() || !cursoActivoId || !supabase) return;
     const { error } = await supabase
       .from('estudiantes')
       .upsert(
@@ -392,7 +414,6 @@ export default function VisorCurso({
     cargarEstudiantesCurso(cursoActivoId);
   };
 
-  // Descargar plantilla oficial Excel (.xlsx)
   const descargarPlantillaExcel = () => {
     const datosPlantilla = [
       { RUT: '21.111.111-1', Nombre: 'Ejemplo: Sofía Martínez Rojas' },
@@ -410,15 +431,15 @@ export default function VisorCurso({
     XLSX.writeFile(libro, `Plantilla_Estudiantes${sufijo}.xlsx`);
   };
 
-  // Subir Excel masivo completado
   const manejarExcel = (e) => {
-    const file = e.target.files[0];
-    if (!puedeAgregarEstudiantes || !file || !cursoActivoId) return;
+    const file = e.target.files?.[0];
+    if (!puedeAgregarEstudiantes || !file || !cursoActivoId || !supabase) return;
 
     const reader = new FileReader();
     reader.onload = async (evt) => {
       try {
-        const wb = XLSX.read(evt.target.result, { type: 'binary' });
+        const data = new Uint8Array(evt.target.result);
+        const wb = XLSX.read(data, { type: 'array' });
         const ws = wb.Sheets[wb.SheetNames[0]];
         const rows = XLSX.utils.sheet_to_json(ws);
 
@@ -455,13 +476,13 @@ export default function VisorCurso({
           .upsert(registros, { onConflict: 'curso_id,rut' });
 
         if (error) throw error;
-        alert(`✅ ${registros.length} estudiantes cargados correctamente al curso.`);
+        alert(`${registros.length} estudiantes cargados correctamente al curso.`);
         cargarEstudiantesCurso(cursoActivoId);
       } catch (err) {
         alert('Error al leer la plantilla Excel: ' + err.message);
       }
     };
-    reader.readAsBinaryString(file);
+    reader.readAsArrayBuffer(file);
     e.target.value = '';
   };
 
@@ -482,7 +503,7 @@ export default function VisorCurso({
   };
 
   const eliminarSeleccionados = async () => {
-    if (!puedeEliminarEstudiantes || seleccionados.length === 0) return;
+    if (!puedeEliminarEstudiantes || seleccionados.length === 0 || !supabase) return;
     if (!confirm(`¿Eliminar ${seleccionados.length} estudiante(s) seleccionado(s) de este curso?`)) return;
 
     const { error } = await supabase
@@ -507,7 +528,7 @@ export default function VisorCurso({
         <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
             <h2 style={{ margin: 0, fontSize: '18px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <GraduationCap size={22} color="#2563eb" />
+              <GraduationCap size={22} style={{ color: 'var(--color-colegio, #2563eb)' }} />
               Administración de Niveles y Cursos (Año {anioEscolarActivo})
             </h2>
 
@@ -515,22 +536,19 @@ export default function VisorCurso({
               <button
                 type="button"
                 onClick={abrirAsistentePromocion}
+                className="btn-colegio"
                 style={{
-                  background: '#1e3a8a',
-                  color: '#ffffff',
-                  border: 'none',
                   borderRadius: '9px',
                   padding: '9px 14px',
                   fontSize: '13px',
                   fontWeight: '700',
-                  cursor: 'pointer',
                   display: 'inline-flex',
                   alignItems: 'center',
                   gap: '6px'
                 }}
               >
                 <ArrowUpRight size={16} />
-                Promover Año Escolar ({anioEscolarActivo} → {anioEscolarActivo + 1})
+                Promover Año Escolar ({anioEscolarActivo} → {Number(anioEscolarActivo) + 1})
               </button>
             )}
           </div>
@@ -551,7 +569,8 @@ export default function VisorCurso({
                   />
                   <button
                     type="submit"
-                    style={{ background: '#2563eb', color: 'white', border: 'none', borderRadius: '8px', padding: '8px 14px', cursor: 'pointer', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
+                    className="btn-colegio"
+                    style={{ padding: '8px 14px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
                   >
                     <Plus size={16} /> Crear
                   </button>
@@ -613,7 +632,6 @@ export default function VisorCurso({
         </div>
       )}
 
-      {/* Visor de Nómina del Curso Activo */}
       <div style={{ background: '#ffffff', padding: '20px', borderRadius: '12px', border: '1px solid #e2e8f0' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
           <div>
@@ -745,7 +763,7 @@ export default function VisorCurso({
                             title="Seleccionar todos"
                           >
                             {seleccionados.length === estudiantes.length && estudiantes.length > 0 ? (
-                              <CheckSquare size={18} color="#2563eb" />
+                              <CheckSquare size={18} style={{ color: 'var(--color-colegio, #2563eb)' }} />
                             ) : (
                               <Square size={18} color="#64748b" />
                             )}
@@ -766,13 +784,13 @@ export default function VisorCurso({
                           onClick={() => toggleSeleccion(est.id)}
                           style={{
                             borderBottom: '1px solid #f1f5f9',
-                            background: marcado ? '#eff6ff' : '#ffffff',
+                            background: marcado ? 'var(--color-colegio-suave, #eff6ff)' : '#ffffff',
                             cursor: puedeEliminarEstudiantes ? 'pointer' : 'default'
                           }}
                         >
                           {puedeEliminarEstudiantes && (
                             <td style={{ padding: '8px 10px', textAlign: 'center' }}>
-                              {marcado ? <CheckSquare size={17} color="#2563eb" /> : <Square size={17} color="#94a3b8" />}
+                              {marcado ? <CheckSquare size={17} style={{ color: 'var(--color-colegio, #2563eb)' }} /> : <Square size={17} color="#94a3b8" />}
                             </td>
                           )}
                           <td style={{ padding: '8px 10px', color: '#64748b' }}>{idx + 1}</td>
@@ -789,7 +807,6 @@ export default function VisorCurso({
         )}
       </div>
 
-      {/* MODAL ASISTENTE DE PROMOCIÓN DE AÑO ESCOLAR */}
       {modalPromocionAbierto && (
         <div
           onClick={() => !ejecutandoPromo && setModalPromocionAbierto(false)}
@@ -848,8 +865,8 @@ export default function VisorCurso({
                   <span>Año Destino:</span>
                   <input
                     type="number"
-                    min={anioEscolarActivo + 1}
-                    max={anioEscolarActivo + 5}
+                    min={Number(anioEscolarActivo) + 1}
+                    max={Number(anioEscolarActivo) + 5}
                     value={anioDestinoPromocion}
                     onChange={(e) => setAnioDestinoPromocion(Number(e.target.value))}
                     style={{ width: '80px', padding: '5px 8px', borderRadius: '7px', border: '1px solid #2563eb', fontWeight: '800' }}

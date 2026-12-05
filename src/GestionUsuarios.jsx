@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { createClient } from '@supabase/supabase-js';
 import {
   UserPlus, Users, BookOpen, CheckCircle2, XCircle, GraduationCap,
   RefreshCw, ShieldCheck, Save, RotateCcw, Eye, EyeOff, Copy,
-  KeyRound, Mail, Trash2, ChevronDown, ChevronRight, X, Building2, Palette
+  KeyRound, Mail, Trash2, ChevronDown, ChevronRight, X, Building2, Palette,
+  Image as ImageIcon, Upload, ArrowLeft
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -19,12 +20,35 @@ import {
   normalizarColorHex
 } from './temasColegio';
 
+const RANGO_ROL = {
+  docente: 1,
+  jefe_depto: 2,
+  utp: 3,
+  director: 4,
+  admin: 5,
+  superadmin: 6,
+  megaadmin: 7
+};
+
+function obtenerRangoRol(rol = 'docente') {
+  return RANGO_ROL[String(rol || 'docente').toLowerCase().trim()] || 1;
+}
+
 function parsearAsignaturas(raw = '') {
   if (!raw) return [];
   return String(raw)
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function leerArchivoComoDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen'));
+    reader.readAsDataURL(file);
+  });
 }
 
 function SeccionDesplegable({
@@ -124,8 +148,10 @@ export default function GestionUsuarios({
   colegioActual,
   onRecargarColegio
 }) {
+  const rangoActual = obtenerRangoRol(perfilActual?.rol);
   const esSuperAdminGlobal =
-    perfilActual?.email?.toLowerCase().trim() === 'juan.pabloesp97@gmail.com';
+    perfilActual?.email?.toLowerCase().trim() === 'juan.pabloesp97@gmail.com' ||
+    rangoActual >= 6;
 
   const [pestanasAbiertas, setPestanasAbiertas] = useState({
     global: false,
@@ -151,8 +177,19 @@ export default function GestionUsuarios({
   const [ticketsSoporte, setTicketsSoporte] = useState([]);
   const [cargandoTickets, setCargandoTickets] = useState(false);
 
+  const [modalTemaAbierto, setModalTemaAbierto] = useState(false);
+  const [pasoSubModalTema, setPasoSubModalTema] = useState(null);
   const [temaSeleccionadoId, setTemaSeleccionadoId] = useState('azul_institucional');
   const [colorPersonalizado, setColorPersonalizado] = useState(COLOR_PREDETERMINADO);
+  const [temaPastel, setTemaPastel] = useState({
+    colorFondo: '#f8fafc',
+    colorRectangulos: '#eff6ff',
+    colorBoton: '#dbeafe',
+    colorSidebar: '#f1f5f9'
+  });
+  const [logoHojasUrl, setLogoHojasUrl] = useState('');
+  const [logoSidebarUrl, setLogoSidebarUrl] = useState('');
+  const [guardandoLogoTipo, setGuardandoLogoTipo] = useState(null);
   const [guardandoApariencia, setGuardandoApariencia] = useState(false);
 
   const [listaUsuarios, setListaUsuarios] = useState([]);
@@ -193,18 +230,22 @@ export default function GestionUsuarios({
     setColegioGestionId(perfilActual?.colegio_id || 'default');
   }, [perfilActual?.colegio_id]);
 
-  useEffect(() => {
-    cargarTodo(colegioGestionId);
-  }, [colegioGestionId]);
-
-  const sincronizarEstadoApariencia = (colObj) => {
+  const sincronizarEstadoApariencia = useCallback((colObj) => {
     const temaId = colObj?.tema_id || 'azul_institucional';
     const colorNorm = normalizarColorHex(colObj?.color_primario, COLOR_PREDETERMINADO);
     setTemaSeleccionadoId(temaId);
     setColorPersonalizado(colorNorm);
-  };
+    setLogoHojasUrl(colObj?.logo_url || '');
+    setLogoSidebarUrl(colObj?.logo_sidebar_url || colObj?.logo_url || '');
+    setTemaPastel({
+      colorFondo: normalizarColorHex(colObj?.color_fondo_pastel, '#f8fafc'),
+      colorRectangulos: normalizarColorHex(colObj?.color_rectangulos_pastel, '#eff6ff'),
+      colorBoton: normalizarColorHex(colObj?.color_boton_pastel, '#dbeafe'),
+      colorSidebar: normalizarColorHex(colObj?.color_sidebar_pastel, '#f1f5f9')
+    });
+  }, []);
 
-  const cargarTodo = async (targetColegioId = colegioGestionId) => {
+  const cargarTodo = useCallback(async (targetColegioId = colegioGestionId) => {
     if (!supabase) return;
     setCargandoLista(true);
     try {
@@ -297,6 +338,50 @@ export default function GestionUsuarios({
     } finally {
       setCargandoLista(false);
     }
+  }, [colegioGestionId, esSuperAdminGlobal, colegioActual, sincronizarEstadoApariencia]);
+
+  useEffect(() => {
+    cargarTodo(colegioGestionId);
+  }, [colegioGestionId, cargarTodo]);
+
+  const manejarSubidaLogoTipo = async (e, tipo = 'hojas') => {
+    const file = e.target.files?.[0];
+    if (!file || !supabase || !colegioGestionId) return;
+    setGuardandoLogoTipo(tipo);
+    try {
+      const dataUrl = await leerArchivoComoDataUrl(file);
+      const campoUpdate = tipo === 'sidebar'
+        ? { logo_sidebar_url: dataUrl }
+        : { logo_url: dataUrl };
+
+      const { error } = await supabase
+        .from('colegios')
+        .update(campoUpdate)
+        .eq('id', colegioGestionId);
+
+      if (error) {
+        alert('Error al guardar el logo: ' + error.message);
+        return;
+      }
+
+      if (tipo === 'sidebar') {
+        setLogoSidebarUrl(dataUrl);
+      } else {
+        setLogoHojasUrl(dataUrl);
+      }
+
+      if (onRecargarColegio) await onRecargarColegio();
+      alert(
+        tipo === 'sidebar'
+          ? 'Logo para barra lateral guardado correctamente.'
+          : 'Logo para hojas de respuestas guardado correctamente.'
+      );
+    } catch {
+      alert('No se pudo procesar la imagen seleccionada.');
+    } finally {
+      setGuardandoLogoTipo(null);
+      e.target.value = '';
+    }
   };
 
   const seleccionarPaleta = (paleta) => {
@@ -324,7 +409,11 @@ export default function GestionUsuarios({
         .from('colegios')
         .update({
           tema_id: temaSeleccionadoId,
-          color_primario: colorFinal
+          color_primario: colorFinal,
+          color_fondo_pastel: temaPastel.colorFondo,
+          color_rectangulos_pastel: temaPastel.colorRectangulos,
+          color_boton_pastel: temaPastel.colorBoton,
+          color_sidebar_pastel: temaPastel.colorSidebar
         })
         .eq('id', colegioGestionId);
 
@@ -335,20 +424,27 @@ export default function GestionUsuarios({
 
       if (colegioGestionId === (perfilActual?.colegio_id || 'default')) {
         document.documentElement.style.setProperty('--color-colegio', colorFinal);
+        document.documentElement.style.setProperty('--color-fondo-pastel', temaPastel.colorFondo);
+        document.documentElement.style.setProperty('--color-rectangulos-pastel', temaPastel.colorRectangulos);
+        document.documentElement.style.setProperty('--color-boton-pastel', temaPastel.colorBoton);
+        document.documentElement.style.setProperty('--color-sidebar-pastel', temaPastel.colorSidebar);
       }
 
       if (onRecargarColegio) {
         await onRecargarColegio();
       }
       await cargarTodo(colegioGestionId);
-      alert('Colores del establecimiento actualizados en la nube.');
+      setModalTemaAbierto(false);
+      setPasoSubModalTema(null);
+      alert('Apariencia del establecimiento actualizada en la nube.');
     } finally {
       setGuardandoApariencia(false);
     }
   };
 
   const togglePermiso = (rolId, permisoKey) => {
-    if (rolId === 'admin' && permisoKey === 'gestionar_usuarios') return;
+    const rangoR = obtenerRangoRol(rolId);
+    if (rangoR >= 5 && permisoKey === 'gestionar_usuarios') return;
     setMatrizPermisos((prev) => ({
       ...prev,
       [rolId]: {
@@ -390,7 +486,7 @@ export default function GestionUsuarios({
   };
 
   const restaurarPermisosDefault = () => {
-    if (!confirm('¿Restaurar las casillas de los 4 roles a la configuración recomendada inicial?')) return;
+    if (!confirm('¿Restaurar las casillas de los roles a la configuración recomendada inicial?')) return;
     setMatrizPermisos(normalizarMatrizPermisos(MATRIZ_DEFECTO));
   };
 
@@ -992,10 +1088,10 @@ export default function GestionUsuarios({
         </SeccionDesplegable>
       )}
 
-      {/* Pestaña Apariencia y Colores del Establecimiento */}
+      {/* Logos institucionales y modal de tema pastel */}
       <SeccionDesplegable
-        titulo={`Colores del Establecimiento — ${colegioObjetivoObj.nombre}`}
-        subtitulo="Elige entre 10 paletas predefinidas o un color personalizado para botones, desplegables y tarjetas de curso/nivel."
+        titulo={`Logos y Apariencia — ${colegioObjetivoObj.nombre}`}
+        subtitulo="Configura los logos para hojas de respuestas y barra lateral, o abre el modal de tema pastel."
         icono={Palette}
         badge={colorActivoPreview}
         abierta={pestanasAbiertas.apariencia}
@@ -1004,153 +1100,81 @@ export default function GestionUsuarios({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
           <div
             style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
-              gap: '10px'
-            }}
-          >
-            {PALETAS_COLEGIO.map((paleta) => {
-              const activa = temaSeleccionadoId === paleta.id;
-              const muestraColor =
-                paleta.id === 'personalizado' ? colorActivoPreview : paleta.color;
-
-              return (
-                <button
-                  key={paleta.id}
-                  type="button"
-                  onClick={() => seleccionarPaleta(paleta)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '10px',
-                    padding: '10px 12px',
-                    borderRadius: '10px',
-                    border: activa ? '2px solid #0f172a' : '1px solid #cbd5e1',
-                    background: activa ? '#f8fafc' : '#ffffff',
-                    cursor: 'pointer',
-                    textAlign: 'left'
-                  }}
-                >
-                  <span
-                    style={{
-                      width: '22px',
-                      height: '22px',
-                      borderRadius: '999px',
-                      background: muestraColor,
-                      border: '1px solid rgba(15,23,42,0.2)',
-                      flexShrink: 0
-                    }}
-                  />
-                  <div style={{ overflow: 'hidden' }}>
-                    <div
-                      style={{
-                        fontSize: '12.5px',
-                        fontWeight: activa ? '800' : '600',
-                        color: '#0f172a',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis'
-                      }}
-                    >
-                      {paleta.nombre}
-                    </div>
-                    <div style={{ fontSize: '11px', color: '#64748b' }}>
-                      {paleta.id === 'personalizado' ? 'Elegir tono' : paleta.color}
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {temaSeleccionadoId === 'personalizado' && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                flexWrap: 'wrap',
-                background: '#f8fafc',
-                padding: '12px 14px',
-                borderRadius: '10px',
-                border: '1px solid #e2e8f0'
-              }}
-            >
-              <label style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a' }}>
-                Color personalizado:
-              </label>
-              <input
-                type="color"
-                value={colorActivoPreview}
-                onChange={(e) => setColorPersonalizado(e.target.value)}
-                style={{ width: '46px', height: '34px', border: 'none', background: 'transparent', cursor: 'pointer' }}
-              />
-              <input
-                type="text"
-                value={colorPersonalizado}
-                onChange={(e) => setColorPersonalizado(e.target.value)}
-                placeholder="#143a82"
-                style={{
-                  width: '120px',
-                  padding: '7px 10px',
-                  borderRadius: '8px',
-                  border: '1px solid #cbd5e1',
-                  fontFamily: 'monospace',
-                  fontSize: '13px'
-                }}
-              />
-            </div>
-          )}
-
-          <div
-            style={{
               display: 'flex',
-              justifyContent: 'space-between',
               alignItems: 'center',
+              justifyContent: 'space-between',
               flexWrap: 'wrap',
               gap: '12px',
               background: '#f8fafc',
               border: '1px solid #e2e8f0',
               borderRadius: '10px',
-              padding: '12px 16px'
+              padding: '14px 16px'
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
-                Vista previa:
-              </span>
-              <span
+              <label
                 style={{
-                  background: colorActivoPreview,
-                  color: '#ffffff',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  fontSize: '12.5px',
-                  fontWeight: '700'
-                }}
-              >
-                Botón ejemplo
-              </span>
-              <span
-                style={{
-                  borderLeft: `4px solid ${colorActivoPreview}`,
                   background: '#ffffff',
-                  border: '1px solid #e2e8f0',
-                  padding: '6px 12px',
+                  color: '#0f172a',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '8px',
+                  padding: '9px 14px',
                   fontSize: '12.5px',
                   fontWeight: '700',
-                  color: '#0f172a'
+                  cursor: guardandoLogoTipo === 'hojas' ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
                 }}
               >
-                Tarjeta / Desplegable
-              </span>
+                <Upload size={15} />
+                {guardandoLogoTipo === 'hojas'
+                  ? 'Cargando...'
+                  : 'Cargar logo para hojas de respuestas'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={guardandoLogoTipo === 'hojas'}
+                  onChange={(e) => manejarSubidaLogoTipo(e, 'hojas')}
+                  style={{ display: 'none' }}
+                />
+              </label>
+
+              <label
+                style={{
+                  background: '#eff6ff',
+                  color: '#1e3a8a',
+                  border: '1px solid #93c5fd',
+                  borderRadius: '8px',
+                  padding: '9px 14px',
+                  fontSize: '12.5px',
+                  fontWeight: '700',
+                  cursor: guardandoLogoTipo === 'sidebar' ? 'wait' : 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px'
+                }}
+              >
+                <ImageIcon size={15} />
+                {guardandoLogoTipo === 'sidebar'
+                  ? 'Cargando...'
+                  : 'Cargar logo para barra lateral'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={guardandoLogoTipo === 'sidebar'}
+                  onChange={(e) => manejarSubidaLogoTipo(e, 'sidebar')}
+                  style={{ display: 'none' }}
+                />
+              </label>
             </div>
 
             <button
               type="button"
-              disabled={guardandoApariencia}
-              onClick={guardarAparienciaColegio}
+              onClick={() => {
+                setPasoSubModalTema(null);
+                setModalTemaAbierto(true);
+              }}
               className="btn-colegio"
               style={{
                 padding: '9px 16px',
@@ -1161,18 +1185,299 @@ export default function GestionUsuarios({
                 gap: '6px'
               }}
             >
-              <Save size={15} />
-              {guardandoApariencia ? 'Guardando...' : 'Guardar Colores'}
+              <Palette size={15} />
+              Configurar Tema Pastel
             </button>
+          </div>
+
+          <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', fontSize: '12px', color: '#475569' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span>Logo hojas:</span>
+              <strong>{logoHojasUrl ? 'Cargado' : 'Sin logo'}</strong>
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span>Logo barra lateral:</span>
+              <strong>{logoSidebarUrl ? 'Cargado' : 'Sin logo'}</strong>
+            </div>
           </div>
         </div>
       </SeccionDesplegable>
 
+      {/* Modal de temas configurables por colegio en tonos pastel suaves */}
+      {modalTemaAbierto && (
+        <div
+          onClick={() => {
+            setModalTemaAbierto(false);
+            setPasoSubModalTema(null);
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.55)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1200,
+            padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: temaPastel.colorFondo,
+              border: '1px solid #cbd5e1',
+              borderRadius: '16px',
+              width: '100%',
+              maxWidth: '680px',
+              maxHeight: '90vh',
+              overflowY: 'auto',
+              padding: '22px',
+              boxShadow: '0 20px 45px rgba(15, 23, 42, 0.25)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '16px'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                {pasoSubModalTema && (
+                  <button
+                    type="button"
+                    onClick={() => setPasoSubModalTema(null)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      padding: '6px 10px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: temaPastel.colorBoton,
+                      color: '#0f172a',
+                      fontSize: '12px',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <ArrowLeft size={14} /> Atrás
+                  </button>
+                )}
+                <div>
+                  <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
+                    Tema Pastel del Colegio — {colegioObjetivoObj.nombre}
+                  </h3>
+                  <div style={{ fontSize: '12px', color: '#334155' }}>
+                    Tonos pastel suaves para mantener siempre legible el texto
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setModalTemaAbierto(false);
+                  setPasoSubModalTema(null);
+                }}
+                style={{
+                  background: temaPastel.colorBoton,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '8px',
+                  padding: '6px 10px',
+                  color: '#0f172a',
+                  cursor: 'pointer'
+                }}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            {pasoSubModalTema === 'paletas' ? (
+              <div
+                style={{
+                  background: temaPastel.colorRectangulos,
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '12px',
+                  padding: '14px',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
+                  gap: '10px'
+                }}
+              >
+                {PALETAS_COLEGIO.map((paleta) => {
+                  const activa = temaSeleccionadoId === paleta.id;
+                  const muestraColor =
+                    paleta.id === 'personalizado' ? colorActivoPreview : paleta.color;
+                  return (
+                    <button
+                      key={paleta.id}
+                      type="button"
+                      onClick={() => seleccionarPaleta(paleta)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '9px 11px',
+                        borderRadius: '9px',
+                        border: activa ? '2px solid #0f172a' : '1px solid #cbd5e1',
+                        background: temaPastel.colorBoton,
+                        color: '#0f172a',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        fontSize: '12px',
+                        fontWeight: activa ? '800' : '600'
+                      }}
+                    >
+                      <span
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '999px',
+                          background: muestraColor,
+                          border: '1px solid rgba(15,23,42,0.25)',
+                          flexShrink: 0
+                        }}
+                      />
+                      <span>{paleta.nombre}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                    gap: '12px',
+                    background: temaPastel.colorRectangulos,
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '12px',
+                    padding: '14px'
+                  }}
+                >
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                    Color de fondo
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input
+                        type="color"
+                        value={temaPastel.colorFondo}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorFondo: e.target.value }))}
+                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                      />
+                      <input
+                        type="text"
+                        value={temaPastel.colorFondo}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorFondo: e.target.value }))}
+                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                      />
+                    </div>
+                  </label>
+
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                    Color de rectángulos
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input
+                        type="color"
+                        value={temaPastel.colorRectangulos}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorRectangulos: e.target.value }))}
+                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                      />
+                      <input
+                        type="text"
+                        value={temaPastel.colorRectangulos}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorRectangulos: e.target.value }))}
+                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                      />
+                    </div>
+                  </label>
+
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                    Color de botón
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input
+                        type="color"
+                        value={temaPastel.colorBoton}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorBoton: e.target.value }))}
+                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                      />
+                      <input
+                        type="text"
+                        value={temaPastel.colorBoton}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorBoton: e.target.value }))}
+                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                      />
+                    </div>
+                  </label>
+
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                    Color de sidebar
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <input
+                        type="color"
+                        value={temaPastel.colorSidebar}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorSidebar: e.target.value }))}
+                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                      />
+                      <input
+                        type="text"
+                        value={temaPastel.colorSidebar}
+                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorSidebar: e.target.value }))}
+                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                      />
+                    </div>
+                  </label>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setPasoSubModalTema('paletas')}
+                    style={{
+                      padding: '8px 12px',
+                      borderRadius: '8px',
+                      border: '1px solid #cbd5e1',
+                      background: temaPastel.colorSidebar,
+                      color: '#0f172a',
+                      fontSize: '12.5px',
+                      fontWeight: '700',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Ver paletas base
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={guardandoApariencia}
+                    onClick={guardarAparienciaColegio}
+                    style={{
+                      padding: '9px 16px',
+                      borderRadius: '8px',
+                      border: '1px solid #94a3b8',
+                      background: temaPastel.colorBoton,
+                      color: '#0f172a',
+                      fontWeight: '800',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <Save size={15} />
+                    {guardandoApariencia ? 'Guardando...' : 'Guardar Tema'}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       <SeccionDesplegable
         titulo={`Matriz de Permisos por Rol — ${colegioObjetivoObj.nombre}`}
-        subtitulo="Configura qué acciones puede realizar cada rol dentro del establecimiento."
+        subtitulo="Configura qué acciones puede realizar cada perfil jerárquico dentro del establecimiento."
         icono={ShieldCheck}
-        badge="4 roles"
+        badge={`${ROLES_META.length} perfiles`}
         abierta={pestanasAbiertas.permisos}
         onToggle={() => togglePestana('permisos')}
       >
@@ -1235,7 +1540,7 @@ export default function GestionUsuarios({
               width: '100%',
               borderCollapse: 'collapse',
               fontSize: '13px',
-              minWidth: '640px'
+              minWidth: '780px'
             }}
           >
             <thead>
@@ -1246,7 +1551,7 @@ export default function GestionUsuarios({
                 {ROLES_META.map((r) => (
                   <th
                     key={r.id}
-                    style={{ textAlign: 'center', padding: '10px 12px', color: '#143a82' }}
+                    style={{ textAlign: 'center', padding: '10px 10px', color: '#143a82', whiteSpace: 'nowrap' }}
                   >
                     {r.label}
                   </th>
@@ -1277,10 +1582,10 @@ export default function GestionUsuarios({
                           <td style={{ padding: '9px 12px', color: '#1e293b' }}>{item.label}</td>
                           {ROLES_META.map((r) => {
                             const bloqueado =
-                              r.id === 'admin' && item.key === 'gestionar_usuarios';
+                              obtenerRangoRol(r.id) >= 5 && item.key === 'gestionar_usuarios';
                             const checked = Boolean(matrizPermisos[r.id]?.[item.key]);
                             return (
-                              <td key={r.id} style={{ textAlign: 'center', padding: '9px 12px' }}>
+                              <td key={r.id} style={{ textAlign: 'center', padding: '9px 10px' }}>
                                 <input
                                   type="checkbox"
                                   checked={checked}
@@ -1303,10 +1608,10 @@ export default function GestionUsuarios({
                       <td style={{ padding: '9px 12px', color: '#1e293b' }}>{grupo.label}</td>
                       {ROLES_META.map((r) => {
                         const bloqueado =
-                          r.id === 'admin' && grupo.key === 'gestionar_usuarios';
+                          obtenerRangoRol(r.id) >= 5 && grupo.key === 'gestionar_usuarios';
                         const checked = Boolean(matrizPermisos[r.id]?.[grupo.key]);
                         return (
-                          <td key={r.id} style={{ textAlign: 'center', padding: '9px 12px' }}>
+                          <td key={r.id} style={{ textAlign: 'center', padding: '9px 10px' }}>
                             <input
                               type="checkbox"
                               checked={checked}

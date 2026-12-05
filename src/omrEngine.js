@@ -5,7 +5,11 @@ async function obtenerOpenCV() {
   if (cvModule && cvModule.Mat) return cvModule;
   if (cvModule instanceof Promise) return await cvModule;
   return new Promise((resolve) => {
-    cvModule.onRuntimeInitialized = () => resolve(cvModule);
+    const prev = cvModule.onRuntimeInitialized;
+    cvModule.onRuntimeInitialized = () => {
+      if (typeof prev === 'function') prev();
+      resolve(cvModule);
+    };
   });
 }
 
@@ -100,7 +104,6 @@ function construirMapaPaginasDesdeConfig(configEvaluacion) {
 }
 
 function leerCodigoQR(canvas) {
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const { width, height } = canvas;
 
   const parsearPayloadQR = (rawData) => {
@@ -489,7 +492,6 @@ export async function actualizarAnotacionesImagenOMR(imagenBase64, respuestasMap
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(ultX + 20, py - 27, 275, 54);
 
-    // Limpia aros previos alrededor de cada burbuja de esta fila
     opciones.forEach((_, idx) => {
       const cx = baseX + idx * 11;
       const px = Math.round((cx - 16) * 10);
@@ -524,7 +526,7 @@ function recortarRegionWarped(canvasFuente, xMm, yMm, wMm, hMm) {
   return tmp.toDataURL('image/jpeg', 0.85);
 }
 
-export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
+export async function procesarHojaOMR(archivoImagen, configEvaluacion = {}) {
   const cv = await obtenerOpenCV();
 
   const img = await new Promise((resolve, reject) => {
@@ -547,10 +549,10 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-  const qrData = archivoImagen.qrPreDetectado || leerCodigoQR(canvas);
+  const qrData = archivoImagen?.qrPreDetectado || leerCodigoQR(canvas);
   const paginaHoja = Number(qrData?.p || 1);
 
-  const alternativasStr = configEvaluacion.alternativas || 'ABCD';
+  const alternativasStr = configEvaluacion?.alternativas || 'ABCD';
   const opciones = alternativasStr.split('');
   const { seccionesP1, seccionesP2 } = construirMapaPaginasDesdeConfig(configEvaluacion);
   const secActual = paginaHoja === 2 ? seccionesP2 : seccionesP1;
@@ -559,309 +561,310 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
   const gray = new cv.Mat();
   const blurred = new cv.Mat();
   const thresh = new cv.Mat();
-
-  cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-  cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
-  cv.adaptiveThreshold(blurred, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
-
   const contours = new cv.MatVector();
   const hierarchy = new cv.Mat();
-  cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
-
-  const areaTotal = canvas.width * canvas.height;
-  const candidatos = [];
-
-  for (let i = 0; i < contours.size(); i++) {
-    const cnt = contours.get(i);
-    const area = cv.contourArea(cnt);
-    if (area > areaTotal * 0.00015 && area < areaTotal * 0.015) {
-      const rect = cv.boundingRect(cnt);
-      const aspecto = rect.width / rect.height;
-      const extension = area / (rect.width * rect.height);
-      if (aspecto >= 0.65 && aspecto <= 1.45 && extension >= 0.65) {
-        candidatos.push({
-          x: rect.x + rect.width / 2,
-          y: rect.y + rect.height / 2,
-          area
-        });
-      }
-    }
-    cnt.delete();
-  }
-
-  const corteX = canvas.width * 0.5;
-  const corteY = canvas.height * 0.5;
-
-  const elegirEnCuadrante = (lista, scoreFn) => {
-    if (!lista.length) return null;
-    return lista.reduce((mejor, actual) => (scoreFn(actual) < scoreFn(mejor) ? actual : mejor));
-  };
-
-  const qTL = candidatos.filter((c) => c.x < corteX && c.y < corteY);
-  const qTR = candidatos.filter((c) => c.x >= corteX && c.y < corteY);
-  const qBR = candidatos.filter((c) => c.x >= corteX && c.y >= corteY);
-  const qBL = candidatos.filter((c) => c.x < corteX && c.y >= corteY);
-
-  const tl = elegirEnCuadrante(qTL, (c) => Math.hypot(c.x, c.y));
-  const tr = elegirEnCuadrante(qTR, (c) => Math.hypot(canvas.width - c.x, c.y));
-  const br = elegirEnCuadrante(qBR, (c) => Math.hypot(canvas.width - c.x, canvas.height - c.y));
-  const bl = elegirEnCuadrante(qBL, (c) => Math.hypot(c.x, canvas.height - c.y));
-
-  let esquinasDetectadas = completarCuatroEsquinas([tl, tr, br, bl]);
-  if (esquinasDetectadas) {
-    esquinasDetectadas = ordenarEsquinas(esquinasDetectadas);
-  }
-
   const W = 1830;
   const H = 2460;
   const warped = new cv.Mat();
-
-  if (esquinasDetectadas) {
-    const srcPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
-      esquinasDetectadas[0].x, esquinasDetectadas[0].y,
-      esquinasDetectadas[1].x, esquinasDetectadas[1].y,
-      esquinasDetectadas[2].x, esquinasDetectadas[2].y,
-      esquinasDetectadas[3].x, esquinasDetectadas[3].y
-    ]);
-    const dstPts = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, W, 0, W, H, 0, H]);
-    const M = cv.getPerspectiveTransform(srcPts, dstPts);
-    cv.warpPerspective(src, warped, M, new cv.Size(W, H));
-    srcPts.delete();
-    dstPts.delete();
-    M.delete();
-  } else {
-    const x0 = Math.max(0, Math.round(canvas.width * 0.055));
-    const y0 = Math.max(0, Math.round(canvas.height * 0.043));
-    const rw = Math.max(10, Math.min(canvas.width - x0, Math.round(canvas.width * 0.85)));
-    const rh = Math.max(10, Math.min(canvas.height - y0, Math.round(canvas.height * 0.88)));
-    const rect = new cv.Rect(x0, y0, rw, rh);
-    const cropped = src.roi(rect);
-    cv.resize(cropped, warped, new cv.Size(W, H));
-    cropped.delete();
-  }
-
   const warpedGray = new cv.Mat();
   const warpedBin = new cv.Mat();
-  cv.cvtColor(warped, warpedGray, cv.COLOR_RGBA2GRAY);
-  cv.threshold(warpedGray, warpedBin, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
 
-  const cleanCanvas = document.createElement('canvas');
-  cv.imshow(cleanCanvas, warped);
-
-  const outCanvas = document.createElement('canvas');
-  cv.imshow(outCanvas, warped);
-  const outCtx = outCanvas.getContext('2d');
-
-  const radioPx = 21;
-  const radioNucleoPx = 12;
   const respuestas = {};
+  const recortesIA = {};
+  let imagenProcesada = null;
 
-  const soloAlternativas = paginaHoja === 1 && secActual.completacion.length === 0 && secActual.desarrollo.length === 0;
-  let yCursor = 54;
+  try {
+    cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+    cv.GaussianBlur(gray, blurred, new cv.Size(5, 5), 0);
+    cv.adaptiveThreshold(blurred, thresh, 255, cv.ADAPTIVE_THRESH_GAUSSIAN_C, cv.THRESH_BINARY_INV, 25, 10);
+    cv.findContours(thresh, contours, hierarchy, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
 
-  if (secActual.alternativas.length > 0) {
-    const inicioYAlt = calcularInicioYAlternativas(secActual, soloAlternativas);
-    const mitad = soloAlternativas ? 25 : Math.ceil(secActual.alternativas.length / 2);
+    const areaTotal = canvas.width * canvas.height;
+    const candidatos = [];
 
-    const offsets = [
-      [0, 0],
-      [-4, 0],
-      [4, 0],
-      [0, -4],
-      [0, 4]
-    ];
+    for (let i = 0; i < contours.size(); i++) {
+      const cnt = contours.get(i);
+      const area = cv.contourArea(cnt);
+      if (area > areaTotal * 0.00015 && area < areaTotal * 0.015) {
+        const rect = cv.boundingRect(cnt);
+        const aspecto = rect.width / rect.height;
+        const extension = area / (rect.width * rect.height);
+        if (aspecto >= 0.65 && aspecto <= 1.45 && extension >= 0.65) {
+          candidatos.push({
+            x: rect.x + rect.width / 2,
+            y: rect.y + rect.height / 2,
+            area
+          });
+        }
+      }
+      cnt.delete();
+    }
 
-    const preguntasAnalizadas = secActual.alternativas.map(({ p }, idxItem) => {
-      const col = idxItem < mitad ? 0 : 1;
-      const fila = idxItem < mitad ? idxItem : idxItem - mitad;
-      const baseX = col === 0 ? 32 : 122;
-      const bloquesDeDiez = Math.floor(fila / 10);
-      const baseY = inicioYAlt + fila * 7.8 + bloquesDeDiez * 3.8;
+    const corteX = canvas.width * 0.5;
+    const corteY = canvas.height * 0.5;
 
-      const densidades = opciones.map((letra, idx) => {
-        const cx = baseX + idx * 11;
-        const pxBase = Math.round((cx - 16) * 10);
-        const pyBase = Math.round((baseY - 16) * 10);
+    const elegirEnCuadrante = (lista, scoreFn) => {
+      if (!lista.length) return null;
+      return lista.reduce((mejor, actual) => (scoreFn(actual) < scoreFn(mejor) ? actual : mejor));
+    };
 
-        let mejorMuestra = { letra, ratio: 0, brilloNucleo: 255, px: pxBase, py: pyBase };
+    const qTL = candidatos.filter((c) => c.x < corteX && c.y < corteY);
+    const qTR = candidatos.filter((c) => c.x >= corteX && c.y < corteY);
+    const qBR = candidatos.filter((c) => c.x >= corteX && c.y >= corteY);
+    const qBL = candidatos.filter((c) => c.x < corteX && c.y >= corteY);
 
-        for (const [ox, oy] of offsets) {
-          const px = pxBase + ox;
-          const py = pyBase + oy;
-          let oscurosBin = 0;
-          let totalBin = 0;
-          let sumaGrisNucleo = 0;
-          let totalNucleo = 0;
+    const tl = elegirEnCuadrante(qTL, (c) => Math.hypot(c.x, c.y));
+    const tr = elegirEnCuadrante(qTR, (c) => Math.hypot(canvas.width - c.x, c.y));
+    const br = elegirEnCuadrante(qBR, (c) => Math.hypot(canvas.width - c.x, canvas.height - c.y));
+    const bl = elegirEnCuadrante(qBL, (c) => Math.hypot(c.x, canvas.height - c.y));
 
-          for (let dy = -radioPx; dy <= radioPx; dy++) {
-            for (let dx = -radioPx; dx <= radioPx; dx++) {
-              const d2 = dx * dx + dy * dy;
-              if (d2 <= radioPx * radioPx) {
-                if (py + dy >= 0 && py + dy < H && px + dx >= 0 && px + dx < W) {
-                  const valBin = warpedBin.ucharPtr(py + dy, px + dx)[0];
-                  if (valBin > 0) oscurosBin++;
-                  totalBin++;
+    let esquinasDetectadas = completarCuatroEsquinas([tl, tr, br, bl]);
+    if (esquinasDetectadas) {
+      esquinasDetectadas = ordenarEsquinas(esquinasDetectadas);
+    }
 
-                  if (d2 <= radioNucleoPx * radioNucleoPx) {
-                    const valGris = warpedGray.ucharPtr(py + dy, px + dx)[0];
-                    sumaGrisNucleo += valGris;
-                    totalNucleo++;
+    if (esquinasDetectadas) {
+      const srcPts = cv.matFromArray(4, 1, cv.CV_32FC2, [
+        esquinasDetectadas[0].x, esquinasDetectadas[0].y,
+        esquinasDetectadas[1].x, esquinasDetectadas[1].y,
+        esquinasDetectadas[2].x, esquinasDetectadas[2].y,
+        esquinasDetectadas[3].x, esquinasDetectadas[3].y
+      ]);
+      const dstPts = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, W, 0, W, H, 0, H]);
+      const M = cv.getPerspectiveTransform(srcPts, dstPts);
+      cv.warpPerspective(src, warped, M, new cv.Size(W, H));
+      srcPts.delete();
+      dstPts.delete();
+      M.delete();
+    } else {
+      const x0 = Math.max(0, Math.round(canvas.width * 0.055));
+      const y0 = Math.max(0, Math.round(canvas.height * 0.043));
+      const rw = Math.max(10, Math.min(canvas.width - x0, Math.round(canvas.width * 0.85)));
+      const rh = Math.max(10, Math.min(canvas.height - y0, Math.round(canvas.height * 0.88)));
+      const rect = new cv.Rect(x0, y0, rw, rh);
+      const cropped = src.roi(rect);
+      cv.resize(cropped, warped, new cv.Size(W, H));
+      cropped.delete();
+    }
+
+    cv.cvtColor(warped, warpedGray, cv.COLOR_RGBA2GRAY);
+    cv.threshold(warpedGray, warpedBin, 0, 255, cv.THRESH_BINARY_INV + cv.THRESH_OTSU);
+
+    const cleanCanvas = document.createElement('canvas');
+    cv.imshow(cleanCanvas, warped);
+
+    const outCanvas = document.createElement('canvas');
+    cv.imshow(outCanvas, warped);
+    const outCtx = outCanvas.getContext('2d');
+
+    const radioPx = 21;
+    const radioNucleoPx = 12;
+
+    const soloAlternativas = paginaHoja === 1 && secActual.completacion.length === 0 && secActual.desarrollo.length === 0;
+    let yCursor = 54;
+
+    if (secActual.alternativas.length > 0 && opciones.length > 0) {
+      const inicioYAlt = calcularInicioYAlternativas(secActual, soloAlternativas);
+      const mitad = soloAlternativas ? 25 : Math.ceil(secActual.alternativas.length / 2);
+
+      const offsets = [
+        [0, 0],
+        [-4, 0],
+        [4, 0],
+        [0, -4],
+        [0, 4]
+      ];
+
+      const preguntasAnalizadas = secActual.alternativas.map(({ p }, idxItem) => {
+        const col = idxItem < mitad ? 0 : 1;
+        const fila = idxItem < mitad ? idxItem : idxItem - mitad;
+        const baseX = col === 0 ? 32 : 122;
+        const bloquesDeDiez = Math.floor(fila / 10);
+        const baseY = inicioYAlt + fila * 7.8 + bloquesDeDiez * 3.8;
+
+        const densidades = opciones.map((letra, idx) => {
+          const cx = baseX + idx * 11;
+          const pxBase = Math.round((cx - 16) * 10);
+          const pyBase = Math.round((baseY - 16) * 10);
+
+          let mejorMuestra = { letra, ratio: 0, brilloNucleo: 255, px: pxBase, py: pyBase };
+
+          for (const [ox, oy] of offsets) {
+            const px = pxBase + ox;
+            const py = pyBase + oy;
+            let oscurosBin = 0;
+            let totalBin = 0;
+            let sumaGrisNucleo = 0;
+            let totalNucleo = 0;
+
+            for (let dy = -radioPx; dy <= radioPx; dy++) {
+              for (let dx = -radioPx; dx <= radioPx; dx++) {
+                const d2 = dx * dx + dy * dy;
+                if (d2 <= radioPx * radioPx) {
+                  if (py + dy >= 0 && py + dy < H && px + dx >= 0 && px + dx < W) {
+                    const valBin = warpedBin.ucharPtr(py + dy, px + dx)[0];
+                    if (valBin > 0) oscurosBin++;
+                    totalBin++;
+
+                    if (d2 <= radioNucleoPx * radioNucleoPx) {
+                      const valGris = warpedGray.ucharPtr(py + dy, px + dx)[0];
+                      sumaGrisNucleo += valGris;
+                      totalNucleo++;
+                    }
                   }
                 }
               }
             }
+
+            const ratio = totalBin > 0 ? oscurosBin / totalBin : 0;
+            const brilloNucleo = totalNucleo > 0 ? sumaGrisNucleo / totalNucleo : 255;
+
+            if (ratio > mejorMuestra.ratio || (ratio === mejorMuestra.ratio && brilloNucleo < mejorMuestra.brilloNucleo)) {
+              mejorMuestra = { letra, ratio, brilloNucleo, px: pxBase, py: pyBase };
+            }
           }
 
-          const ratio = totalBin > 0 ? oscurosBin / totalBin : 0;
-          const brilloNucleo = totalNucleo > 0 ? sumaGrisNucleo / totalNucleo : 255;
+          return mejorMuestra;
+        });
 
-          if (ratio > mejorMuestra.ratio || (ratio === mejorMuestra.ratio && brilloNucleo < mejorMuestra.brilloNucleo)) {
-            mejorMuestra = { letra, ratio, brilloNucleo, px: pxBase, py: pyBase };
-          }
-        }
-
-        return mejorMuestra;
+        const masOscuraPregunta = [...densidades].sort((a, b) => a.brilloNucleo - b.brilloNucleo)[0];
+        return { p, densidades, masOscuraPregunta };
       });
 
-      const masOscuraPregunta = [...densidades].sort((a, b) => a.brilloNucleo - b.brilloNucleo)[0];
-      return { p, densidades, masOscuraPregunta };
-    });
+      const oscuridadesHoja = preguntasAnalizadas
+        .map((item) => item.masOscuraPregunta.brilloNucleo)
+        .filter((v) => v < 228)
+        .sort((a, b) => a - b);
 
-    const oscuridadesHoja = preguntasAnalizadas
-      .map((item) => item.masOscuraPregunta.brilloNucleo)
-      .filter((v) => v < 228)
-      .sort((a, b) => a - b);
+      const nivelMarcaHoja = oscuridadesHoja.length > 0
+        ? oscuridadesHoja.slice(0, Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))).reduce((acc, v) => acc + v, 0) /
+          Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))
+        : 185;
 
-    const nivelMarcaHoja = oscuridadesHoja.length > 0
-      ? oscuridadesHoja.slice(0, Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))).reduce((acc, v) => acc + v, 0) /
-        Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))
-      : 185;
+      preguntasAnalizadas.forEach(({ p, densidades }) => {
+        const ordenadosRatio = [...densidades].sort((a, b) => a.ratio - b.ratio);
+        const fondoFilaRatio = (ordenadosRatio[0].ratio + ordenadosRatio[1].ratio) / 2;
 
-    // Evaluación independiente por pregunta (las marcas de otras preguntas no se mezclan)
-    preguntasAnalizadas.forEach(({ p, densidades }) => {
-      const ordenadosRatio = [...densidades].sort((a, b) => a.ratio - b.ratio);
-      const fondoFilaRatio = (ordenadosRatio[0].ratio + ordenadosRatio[1].ratio) / 2;
+        const ordenadosBrillo = [...densidades].sort((a, b) => b.brilloNucleo - a.brilloNucleo);
+        const fondoFilaBrillo = (ordenadosBrillo[0].brilloNucleo + ordenadosBrillo[1].brilloNucleo) / 2;
 
-      const ordenadosBrillo = [...densidades].sort((a, b) => b.brilloNucleo - a.brilloNucleo);
-      const fondoFilaBrillo = (ordenadosBrillo[0].brilloNucleo + ordenadosBrillo[1].brilloNucleo) / 2;
+        const porOscuridad = [...densidades].sort((a, b) => a.brilloNucleo - b.brilloNucleo);
+        const masOscura = porOscuridad[0];
+        const segundaOscura = porOscuridad[1] || { brilloNucleo: 255, ratio: 0 };
 
-      const porOscuridad = [...densidades].sort((a, b) => a.brilloNucleo - b.brilloNucleo);
-      const masOscura = porOscuridad[0];
-      const segundaOscura = porOscuridad[1] || { brilloNucleo: 255, ratio: 0 };
+        const techoSuave = Math.min(228, Math.max(212, nivelMarcaHoja + 22));
 
-      const techoSuave = Math.min(228, Math.max(212, nivelMarcaHoja + 22));
+        const esMarcaValida = (d) => {
+          const caidaBrillo = fondoFilaBrillo - d.brilloNucleo;
+          const deltaRatio = d.ratio - fondoFilaRatio;
 
-      const esMarcaValida = (d) => {
-        const caidaBrillo = fondoFilaBrillo - d.brilloNucleo;
-        const deltaRatio = d.ratio - fondoFilaRatio;
+          const marcaOscura = d.ratio >= 0.22 && deltaRatio >= 0.14;
+          const marcaGrafitoSuave =
+            d.brilloNucleo <= techoSuave &&
+            caidaBrillo >= 16 &&
+            (d !== masOscura || segundaOscura.brilloNucleo - d.brilloNucleo >= 10);
 
-        const marcaOscura = d.ratio >= 0.22 && deltaRatio >= 0.14;
-        const marcaGrafitoSuave =
-          d.brilloNucleo <= techoSuave &&
-          caidaBrillo >= 16 &&
-          (d !== masOscura || segundaOscura.brilloNucleo - d.brilloNucleo >= 10);
+          return marcaOscura || marcaGrafitoSuave;
+        };
 
-        return marcaOscura || marcaGrafitoSuave;
-      };
+        const candidatas = densidades.filter(esMarcaValida);
+        let respuestaFinal = '';
 
-      const candidatas = densidades.filter(esMarcaValida);
-      let respuestaFinal = '';
+        if (candidatas.length === 1) {
+          respuestaFinal = candidatas[0].letra;
+        } else if (candidatas.length >= 2) {
+          const ordenadas = [...candidatas].sort(
+            (a, b) => b.ratio - a.ratio || a.brilloNucleo - b.brilloNucleo
+          );
+          const principal = ordenadas[0];
+          const secundaria = ordenadas[1];
 
-      if (candidatas.length === 1) {
-        respuestaFinal = candidatas[0].letra;
-      } else if (candidatas.length >= 2) {
-        const ordenadas = [...candidatas].sort(
-          (a, b) => b.ratio - a.ratio || a.brilloNucleo - b.brilloNucleo
-        );
-        const principal = ordenadas[0];
-        const secundaria = ordenadas[1];
-
-        if (
-          principal.ratio >= 0.45 &&
-          secundaria.ratio < 0.14 &&
-          (fondoFilaBrillo - secundaria.brilloNucleo) < 20
-        ) {
-          respuestaFinal = principal.letra;
+          if (
+            principal.ratio >= 0.45 &&
+            secundaria.ratio < 0.14 &&
+            (fondoFilaBrillo - secundaria.brilloNucleo) < 20
+          ) {
+            respuestaFinal = principal.letra;
+          } else {
+            respuestaFinal = 'DOBLE';
+          }
         } else {
-          respuestaFinal = 'DOBLE';
+          const caidaMasOscura = fondoFilaBrillo - masOscura.brilloNucleo;
+          const saltoEnFila = segundaOscura.brilloNucleo - masOscura.brilloNucleo;
+          if (masOscura.brilloNucleo <= 236 && caidaMasOscura >= 10 && saltoEnFila >= 8) {
+            respuestaFinal = 'DUDOSA';
+          }
         }
-      } else {
-        const caidaMasOscura = fondoFilaBrillo - masOscura.brilloNucleo;
-        const saltoEnFila = segundaOscura.brilloNucleo - masOscura.brilloNucleo;
-        if (masOscura.brilloNucleo <= 236 && caidaMasOscura >= 10 && saltoEnFila >= 8) {
-          respuestaFinal = 'DUDOSA';
+
+        respuestas[p] = respuestaFinal;
+      });
+
+      const filasUsadas = Math.min(mitad, secActual.alternativas.length);
+      const bloquesTotales = Math.floor(Math.max(0, filasUsadas - 1) / 10);
+      yCursor = inicioYAlt + filasUsadas * 7.8 + bloquesTotales * 3.8 + 3;
+    }
+
+    if (secActual.completacion.length > 0) {
+      yCursor += 6.8;
+      const mitadComp = Math.ceil(secActual.completacion.length / 2);
+
+      secActual.completacion.forEach(({ p }, idx) => {
+        const col = idx < mitadComp ? 0 : 1;
+        const fila = idx < mitadComp ? idx : idx - mitadComp;
+        const xBox = col === 0 ? 34 : 122;
+        const yRow = yCursor + fila * 13;
+
+        const imgRecorte = recortarRegionWarped(cleanCanvas, xBox - 1, yRow - 1, 68, 12.5);
+        if (imgRecorte) {
+          recortesIA[p] = {
+            tipo: 'completacion',
+            imagen: imgRecorte
+          };
         }
-      }
+      });
 
-      respuestas[p] = respuestaFinal;
-    });
+      yCursor += mitadComp * 13 + 3;
+    }
 
-    const filasUsadas = Math.min(mitad, secActual.alternativas.length);
-    const bloquesTotales = Math.floor(Math.max(0, filasUsadas - 1) / 10);
-    yCursor = inicioYAlt + filasUsadas * 7.8 + bloquesTotales * 3.8 + 3;
+    if (secActual.desarrollo.length > 0) {
+      yCursor += 6.5;
+
+      secActual.desarrollo.forEach(({ p, item }) => {
+        const numLineas = Math.max(3, Number(item?.lineas || 5));
+        const interlineado = 7.5;
+        const altoCaja = 5.5 + numLineas * interlineado;
+
+        const imgRecorte = recortarRegionWarped(cleanCanvas, 22, yCursor - 1, 171, altoCaja + 2);
+        if (imgRecorte) {
+          recortesIA[p] = {
+            tipo: 'desarrollo',
+            imagen: imgRecorte
+          };
+        }
+
+        yCursor += altoCaja + 4;
+      });
+    }
+
+    pintarAnotacionesSobreCanvas(outCtx, respuestas, configEvaluacion, paginaHoja);
+    imagenProcesada = outCanvas.toDataURL('image/jpeg', 0.65);
+  } finally {
+    src.delete();
+    gray.delete();
+    blurred.delete();
+    thresh.delete();
+    contours.delete();
+    hierarchy.delete();
+    warped.delete();
+    warpedGray.delete();
+    warpedBin.delete();
   }
-
-  const recortesIA = {};
-
-  if (secActual.completacion.length > 0) {
-    yCursor += 6.8;
-    const mitadComp = Math.ceil(secActual.completacion.length / 2);
-
-    secActual.completacion.forEach(({ p }, idx) => {
-      const col = idx < mitadComp ? 0 : 1;
-      const fila = idx < mitadComp ? idx : idx - mitadComp;
-      const xBox = col === 0 ? 34 : 122;
-      const yRow = yCursor + fila * 13;
-
-      const imgRecorte = recortarRegionWarped(cleanCanvas, xBox - 1, yRow - 1, 68, 12.5);
-      if (imgRecorte) {
-        recortesIA[p] = {
-          tipo: 'completacion',
-          imagen: imgRecorte
-        };
-      }
-    });
-
-    yCursor += mitadComp * 13 + 3;
-  }
-
-  if (secActual.desarrollo.length > 0) {
-    yCursor += 6.5;
-
-    secActual.desarrollo.forEach(({ p, item }) => {
-      const numLineas = Math.max(3, Number(item?.lineas || 5));
-      const interlineado = 7.5;
-      const altoCaja = 5.5 + numLineas * interlineado;
-
-      const imgRecorte = recortarRegionWarped(cleanCanvas, 22, yCursor - 1, 171, altoCaja + 2);
-      if (imgRecorte) {
-        recortesIA[p] = {
-          tipo: 'desarrollo',
-          imagen: imgRecorte
-        };
-      }
-
-      yCursor += altoCaja + 4;
-    });
-  }
-
-  pintarAnotacionesSobreCanvas(outCtx, respuestas, configEvaluacion, paginaHoja);
-
-  src.delete();
-  gray.delete();
-  blurred.delete();
-  thresh.delete();
-  contours.delete();
-  hierarchy.delete();
-  warped.delete();
-  warpedGray.delete();
-  warpedBin.delete();
 
   return {
     qrData,
     paginaHoja,
     respuestas,
     recortesIA,
-    imagenProcesada: outCanvas.toDataURL('image/jpeg', 0.65)
+    imagenProcesada
   };
 }

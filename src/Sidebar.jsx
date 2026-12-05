@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Home, User, GraduationCap, FilePlus2,
   ChevronDown, ChevronRight, Menu, X, Users, LogOut, Calendar, HelpCircle
 } from 'lucide-react';
 
 const ETIQUETAS_ROL = {
-  admin: 'Administrador',
-  utp: 'UTP',
+  docente: 'Docente',
   jefe_depto: 'Jefe de Depto.',
-  docente: 'Docente'
+  utp: 'UTP',
+  director: 'Director',
+  admin: 'Administrador',
+  superadmin: 'Superadmin',
+  megaadmin: 'Megaadmin'
 };
 
 function IsotipoAulaMetrica({ size = 42 }) {
@@ -56,9 +59,14 @@ export default function Sidebar({
 
   const logoColegioSrc =
     logoColorColegio ||
+    colegioActual?.logo_sidebar_url ||
     colegioActual?.logo_color_url ||
     colegioActual?.logo_url ||
     null;
+
+  useEffect(() => {
+    setErrorLogoColegio(false);
+  }, [logoColegioSrc]);
 
   const toggleNivel = (e, nivelId) => {
     e.stopPropagation();
@@ -85,8 +93,8 @@ export default function Sidebar({
     padding: '10px 12px',
     borderRadius: '8px',
     border: 'none',
-    background: activo ? '#eff6ff' : 'transparent',
-    color: activo ? '#1d4ed8' : '#334155',
+    background: activo ? 'var(--color-colegio-suave, #eff6ff)' : 'transparent',
+    color: activo ? 'var(--color-colegio, #1d4ed8)' : '#334155',
     fontWeight: activo ? '700' : '500',
     fontSize: '14px',
     cursor: 'pointer',
@@ -94,10 +102,19 @@ export default function Sidebar({
     transition: 'all 0.15s'
   });
 
-  const puedeGestionarUsuarios = profesor?.rol === 'admin' || Boolean(permisos.gestionar_usuarios);
-  const puedeConfigurarCursos = profesor?.rol === 'admin' || Boolean(permisos.configurar_cursos);
-  const puedeCrearEvaluaciones = profesor?.rol === 'admin' || permisos.crear_evaluaciones !== false;
-  const etiquetaRolActual = ETIQUETAS_ROL[profesor?.rol] || 'Docente';
+  const rolClave = String(profesor?.rol || 'docente').toLowerCase().trim();
+  const puedeGestionarUsuarios =
+    Boolean(permisos?.gestionar_usuarios) ||
+    Boolean(permisos?.crear_perfiles_docentes) ||
+    Boolean(permisos?.editar_perfiles_docentes) ||
+    Boolean(permisos?.configurar_matriz_permisos);
+  const puedeConfigurarCursos =
+    Boolean(permisos?.gestionar_estructura) ||
+    Boolean(permisos?.crear_niveles) ||
+    Boolean(permisos?.crear_cursos) ||
+    Boolean(permisos?.configurar_cursos);
+  const puedeCrearEvaluaciones = permisos?.crear_evaluaciones !== false;
+  const etiquetaRolActual = ETIQUETAS_ROL[rolClave] || 'Docente';
 
   return (
     <aside
@@ -107,7 +124,7 @@ export default function Sidebar({
         position: 'sticky',
         top: 0,
         alignSelf: 'flex-start',
-        background: '#ffffff',
+        background: 'var(--color-sidebar-pastel, #ffffff)',
         borderRight: '1px solid #e2e8f0',
         display: 'flex',
         flexDirection: 'column',
@@ -117,7 +134,6 @@ export default function Sidebar({
         zIndex: 30
       }}
     >
-      {/* Cabecera */}
       <div
         style={{
           padding: '14px 12px',
@@ -126,7 +142,8 @@ export default function Sidebar({
           alignItems: 'center',
           justifyContent: colapsado ? 'center' : 'space-between',
           gap: '8px',
-          flexShrink: 0
+          flexShrink: 0,
+          background: '#ffffff'
         }}
       >
         {!colapsado && (
@@ -141,7 +158,7 @@ export default function Sidebar({
               </div>
               <div
                 title={colegioActual?.nombre || profesor?.establecimiento || 'Gestión Escolar'}
-                style={{ fontSize: '11.5px', fontWeight: '600', color: '#2563eb', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '3px' }}
+                style={{ fontSize: '11.5px', fontWeight: '600', color: 'var(--color-colegio, #2563eb)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', marginTop: '3px' }}
               >
                 {colegioActual?.nombre || profesor?.establecimiento || 'Gestión Escolar'}
               </div>
@@ -167,7 +184,6 @@ export default function Sidebar({
         </button>
       </div>
 
-      {/* Logo a color del colegio en Sidebar */}
       {!colapsado && logoColegioSrc && !errorLogoColegio && (
         <div
           style={{
@@ -193,7 +209,6 @@ export default function Sidebar({
         </div>
       )}
 
-      {/* Selector Global de Año Escolar */}
       {!colapsado && (
         <div
           style={{
@@ -235,7 +250,6 @@ export default function Sidebar({
         </div>
       )}
 
-      {/* Navegación */}
       <nav style={{ padding: '12px 10px', flex: 1, display: 'flex', flexDirection: 'column', gap: '4px', overflowY: 'auto' }}>
         <button
           onClick={() => setVistaActiva('inicio')}
@@ -272,7 +286,6 @@ export default function Sidebar({
           </button>
         )}
 
-        {/* Mis Cursos */}
         <div style={{ marginTop: '4px' }}>
           <button
             onClick={() => {
@@ -330,7 +343,7 @@ export default function Sidebar({
                         alignItems: 'center',
                         justifyContent: 'space-between',
                         borderRadius: '6px',
-                        background: esNivelSeleccionado ? '#eff6ff' : 'transparent'
+                        background: esNivelSeleccionado ? 'var(--color-colegio-suave, #eff6ff)' : 'transparent'
                       }}
                     >
                       <button
@@ -344,7 +357,7 @@ export default function Sidebar({
                           padding: '6px 8px',
                           border: 'none',
                           background: 'transparent',
-                          color: esNivelSeleccionado ? '#1d4ed8' : '#334155',
+                          color: esNivelSeleccionado ? 'var(--color-colegio, #1d4ed8)' : '#334155',
                           fontSize: '12.5px',
                           fontWeight: '700',
                           cursor: 'pointer',
@@ -392,7 +405,7 @@ export default function Sidebar({
                                     alignItems: 'center',
                                     justifyContent: 'space-between',
                                     borderRadius: '6px',
-                                    background: esCursoSeleccionado ? '#eff6ff' : 'transparent'
+                                    background: esCursoSeleccionado ? 'var(--color-colegio-suave, #eff6ff)' : 'transparent'
                                   }}
                                 >
                                   <button
@@ -406,7 +419,7 @@ export default function Sidebar({
                                       padding: '6px 8px',
                                       border: 'none',
                                       background: 'transparent',
-                                      color: esCursoSeleccionado ? '#1d4ed8' : '#334155',
+                                      color: esCursoSeleccionado ? 'var(--color-colegio, #1d4ed8)' : '#334155',
                                       fontSize: '13px',
                                       fontWeight: esCursoSeleccionado ? '700' : '500',
                                       cursor: 'pointer',
@@ -454,7 +467,7 @@ export default function Sidebar({
                                         }}
                                         title={ev.titulo}
                                       >
-- {ev.titulo}
+                                        - {ev.titulo}
                                       </button>
                                     ))}
                                   </div>
@@ -472,14 +485,13 @@ export default function Sidebar({
           )}
         </div>
 
-        {/* Crear Evaluación */}
         {puedeCrearEvaluaciones && (
           <button
             onClick={() => setVistaActiva('crear-evaluacion')}
             style={{
               ...estiloBotonMenu(vistaActiva === 'crear-evaluacion'),
               marginTop: '6px',
-              background: vistaActiva === 'crear-evaluacion' ? '#2563eb' : '#f1f5f9',
+              background: vistaActiva === 'crear-evaluacion' ? 'var(--color-colegio, #2563eb)' : '#f1f5f9',
               color: vistaActiva === 'crear-evaluacion' ? '#ffffff' : '#0f172a',
               fontWeight: '700'
             }}
@@ -493,7 +505,6 @@ export default function Sidebar({
         )}
       </nav>
 
-      {/* Pie de barra lateral fijo */}
       <div
         style={{
           padding: colapsado ? '10px 8px' : '12px 14px',
@@ -512,8 +523,8 @@ export default function Sidebar({
                 width: '34px',
                 height: '34px',
                 borderRadius: '999px',
-                background: profesor?.rol === 'admin' ? '#dbeafe' : profesor?.rol === 'utp' ? '#ede9fe' : profesor?.rol === 'jefe_depto' ? '#d1fae5' : '#e2e8f0',
-                color: profesor?.rol === 'admin' ? '#1d4ed8' : profesor?.rol === 'utp' ? '#6d28d9' : profesor?.rol === 'jefe_depto' ? '#047857' : '#334155',
+                background: 'var(--color-colegio-suave, #dbeafe)',
+                color: 'var(--color-colegio, #1d4ed8)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -535,13 +546,12 @@ export default function Sidebar({
           </div>
         )}
 
-        {/* Botón Ayuda / Soporte fijo arriba de Cerrar Sesión */}
         <button
           onClick={() => onAbrirSoporte && onAbrirSoporte()}
           title="Ayuda / Soporte"
           style={{
             width: '100%',
-            background: '#1e3a8a',
+            background: 'var(--color-colegio, #1e3a8a)',
             border: 'none',
             borderRadius: '8px',
             padding: colapsado ? '8px' : '8px 10px',
@@ -559,7 +569,6 @@ export default function Sidebar({
           {!colapsado && <span>Ayuda / Soporte</span>}
         </button>
 
-        {/* Botón Cerrar Sesión */}
         <button
           onClick={onCerrarSesion}
           title="Cerrar Sesión"

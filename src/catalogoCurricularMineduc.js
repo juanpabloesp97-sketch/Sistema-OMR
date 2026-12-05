@@ -37,46 +37,50 @@ export const ASIGNATURAS_POR_NIVEL = {
   ]
 };
 
-export const TODAS_ASIGNATURAS_ESCRITAS = [
-  'Matemática',
-  'Lenguaje y Comunicación',
-  'Lengua y Literatura',
-  'Inglés',
-  'Ciencias Naturales',
-  'Biología',
-  'Física',
-  'Química',
-  'Historia, Geografía y Ciencias Sociales',
-  'Educación Ciudadana',
-  'Ciencias para la Ciudadanía'
-];
+export const TODAS_ASIGNATURAS_ESCRITAS = Array.from(
+  new Set([
+    ...ASIGNATURAS_POR_NIVEL.basica_1_6,
+    ...ASIGNATURAS_POR_NIVEL.basica_7_8,
+    ...ASIGNATURAS_POR_NIVEL.media_1_2,
+    ...ASIGNATURAS_POR_NIVEL.media_3_4
+  ])
+);
 
 export function normalizarClaveNivel(nivelNombre = '') {
   const txt = String(nivelNombre || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[°º]/g, '')
     .trim();
 
   if (!txt) return '';
-  if (txt.includes('1') && txt.includes('bas')) return '1_basico';
-  if (txt.includes('2') && txt.includes('bas')) return '2_basico';
-  if (txt.includes('3') && txt.includes('bas')) return '3_basico';
-  if (txt.includes('4') && txt.includes('bas')) return '4_basico';
-  if (txt.includes('5') && txt.includes('bas')) return '5_basico';
-  if (txt.includes('6') && txt.includes('bas')) return '6_basico';
-  if (txt.includes('7') && txt.includes('bas')) return '7_basico';
-  if (txt.includes('8') && txt.includes('bas')) return '8_basico';
 
-  if ((txt.includes('1') || txt.includes('i ')) && txt.includes('med')) return '1_medio';
-  if ((txt.includes('2') || txt.includes('ii')) && txt.includes('med')) return '2_medio';
-  if ((txt.includes('3') || txt.includes('iii')) && txt.includes('med')) return '3_medio';
-  if ((txt.includes('4') || txt.includes('iv')) && txt.includes('med')) return '4_medio';
+  const esBasica = txt.includes('bas');
+  const esMedia = txt.includes('med');
 
-  if (txt.startsWith('i ') || txt === 'i° medio' || txt === '1° medio') return '1_medio';
-  if (txt.startsWith('ii') || txt === 'ii° medio' || txt === '2° medio') return '2_medio';
-  if (txt.startsWith('iii') || txt === 'iii° medio' || txt === '3° medio') return '3_medio';
-  if (txt.startsWith('iv') || txt === 'iv° medio' || txt === '4° medio') return '4_medio';
+  if (esBasica) {
+    if (/\b1\b|\b1ro\b|\b1er\b|\bprimero\b/.test(txt)) return '1_basico';
+    if (/\b2\b|\b2do\b|\bsegundo\b/.test(txt)) return '2_basico';
+    if (/\b3\b|\b3ro\b|\btercero\b/.test(txt)) return '3_basico';
+    if (/\b4\b|\b4to\b|\bcuarto\b/.test(txt)) return '4_basico';
+    if (/\b5\b|\b5to\b|\bquinto\b/.test(txt)) return '5_basico';
+    if (/\b6\b|\b6to\b|\bsexto\b/.test(txt)) return '6_basico';
+    if (/\b7\b|\b7mo\b|\bseptimo\b/.test(txt)) return '7_basico';
+    if (/\b8\b|\b8vo\b|\boctavo\b/.test(txt)) return '8_basico';
+  }
+
+  if (esMedia) {
+    if (/\b1\b|\b1ro\b|\b1er\b|\bprimero\b|\bi\b/.test(txt)) return '1_medio';
+    if (/\b2\b|\b2do\b|\bsegundo\b|\bii\b/.test(txt)) return '2_medio';
+    if (/\b3\b|\b3ro\b|\btercero\b|\biii\b/.test(txt)) return '3_medio';
+    if (/\b4\b|\b4to\b|\bcuarto\b|\biv\b/.test(txt)) return '4_medio';
+  }
+
+  if (txt === 'i medio' || txt === '1 medio' || txt.startsWith('i ')) return '1_medio';
+  if (txt === 'ii medio' || txt === '2 medio' || txt.startsWith('ii ')) return '2_medio';
+  if (txt === 'iii medio' || txt === '3 medio' || txt.startsWith('iii ')) return '3_medio';
+  if (txt === 'iv medio' || txt === '4 medio' || txt.startsWith('iv ')) return '4_medio';
 
   return '';
 }
