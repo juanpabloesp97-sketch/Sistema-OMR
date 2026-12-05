@@ -24,6 +24,48 @@ function decodificarDesdeImageData(imgData, w, h) {
   return null;
 }
 
+function buscarQrEnCanvas(canvas) {
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const { width, height } = canvas;
+
+  const cropX = Math.floor(width * 0.48);
+  const cropY = 0;
+  const cropW = Math.max(1, width - cropX);
+  const cropH = Math.max(1, Math.floor(height * 0.36));
+  const cropData = ctx.getImageData(cropX, cropY, cropW, cropH);
+
+  let qrDetectado = decodificarDesdeImageData(cropData, cropW, cropH);
+  if (qrDetectado) return qrDetectado;
+
+  for (const umbral of [135, 165, 195]) {
+    const binData = new ImageData(new Uint8ClampedArray(cropData.data), cropW, cropH);
+    const d = binData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const bw = lum < umbral ? 0 : 255;
+      d[i] = bw;
+      d[i + 1] = bw;
+      d[i + 2] = bw;
+    }
+    qrDetectado = decodificarDesdeImageData(binData, cropW, cropH);
+    if (qrDetectado) return qrDetectado;
+  }
+
+  const smallW = Math.max(60, Math.floor(cropW * 0.58));
+  const smallH = Math.max(60, Math.floor(cropH * 0.58));
+  const smallCanvas = document.createElement('canvas');
+  smallCanvas.width = smallW;
+  smallCanvas.height = smallH;
+  const sCtx = smallCanvas.getContext('2d', { willReadFrequently: true });
+  sCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, smallW, smallH);
+  const smallData = sCtx.getImageData(0, 0, smallW, smallH);
+  qrDetectado = decodificarDesdeImageData(smallData, smallW, smallH);
+  if (qrDetectado) return qrDetectado;
+
+  const fullData = ctx.getImageData(0, 0, width, height);
+  return decodificarDesdeImageData(fullData, width, height);
+}
+
 export async function convertirPdfAImagenes(pdfFile, onProgreso = null) {
   const arrayBuffer = await pdfFile.arrayBuffer();
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
@@ -43,47 +85,30 @@ export async function convertirPdfAImagenes(pdfFile, onProgreso = null) {
 
     await page.render({ canvasContext: context, viewport }).promise;
 
-    // 1. Buscar QR en cuadrante superior derecho
-    const cropX = Math.floor(canvas.width * 0.52);
-    const cropY = 0;
-    const cropW = canvas.width - cropX;
-    const cropH = Math.floor(canvas.height * 0.32);
-    const cropData = context.getImageData(cropX, cropY, cropW, cropH);
+    let qrDetectado = buscarQrEnCanvas(canvas);
 
-    let qrDetectado = decodificarDesdeImageData(cropData, cropW, cropH);
-
-    // 2. Binarizado blanco/negro puro para eliminar sombras o tóner oscuro
     if (!qrDetectado) {
-      const binData = new ImageData(new Uint8ClampedArray(cropData.data), cropW, cropH);
-      const d = binData.data;
-      for (let i = 0; i < d.length; i += 4) {
-        const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-        const bw = lum < 155 ? 0 : 255;
-        d[i] = bw;
-        d[i + 1] = bw;
-        d[i + 2] = bw;
+      for (const grados of [90, 180, 270]) {
+        const rotCanvas = document.createElement('canvas');
+        const esVertical = grados === 90 || grados === 270;
+        rotCanvas.width = esVertical ? canvas.height : canvas.width;
+        rotCanvas.height = esVertical ? canvas.width : canvas.height;
+        const rCtx = rotCanvas.getContext('2d', { willReadFrequently: true });
+        rCtx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+        rCtx.rotate((grados * Math.PI) / 180);
+        rCtx.drawImage(canvas, -canvas.width / 2, -canvas.height / 2);
+
+        qrDetectado = buscarQrEnCanvas(rotCanvas);
+        if (qrDetectado) break;
       }
-      qrDetectado = decodificarDesdeImageData(binData, cropW, cropH);
     }
 
-    // 3. Reducción al 55% para limpiar ruido de escáner
-    if (!qrDetectado) {
-      const smallCanvas = document.createElement('canvas');
-      smallCanvas.width = Math.floor(cropW * 0.55);
-      smallCanvas.height = Math.floor(cropH * 0.55);
-      const sCtx = smallCanvas.getContext('2d', { willReadFrequently: true });
-      sCtx.drawImage(canvas, cropX, cropY, cropW, cropH, 0, 0, smallCanvas.width, smallCanvas.height);
-      const smallData = sCtx.getImageData(0, 0, smallCanvas.width, smallCanvas.height);
-      qrDetectado = decodificarDesdeImageData(smallData, smallCanvas.width, smallCanvas.height);
-    }
-
-    // 4. Respaldo directo leyendo texto embebido del PDF
     if (!qrDetectado) {
       const textContent = await page.getTextContent();
       const textoPagina = textContent.items.map((item) => item.str).join(' ');
       const matchEst = textoPagina.match(/Nombre:\s*(.+?)\s*RUT:/i) || textoPagina.match(/Estudiante:\s*(.+?)\s*RUT:/i);
       const matchRut = textoPagina.match(/RUT:\s*([0-9kK.\-]+)/i);
-      const matchCurso = textoPagina.match(/Curso:\s*([^\s].*?)(?:\s+PÁGINA|\s+INSTRUCCIONES|\s+1\.|$)/i);
+      const matchCurso = textoPagina.match(/Curso:\s*([^\s].*?)(?:\s+PÁGINA|\s+INSTRUCCIONES|\s+SECCIÓN|\s+1\.|$)/i);
       const matchPag = textoPagina.match(/Pág\.\s*(\d+)\s*\/\s*(\d+)/i);
 
       if (matchRut || matchEst) {

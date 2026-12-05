@@ -43,7 +43,6 @@ export default function AnalisisPanel({
   });
   const [mostrarConfigCortes, setMostrarConfigCortes] = useState(false);
 
-  // Secciones desplegables (todas cerradas por defecto)
   const [seccionesAbiertas, setSeccionesAbiertas] = useState({
     oa: false,
     grupos: false,
@@ -200,12 +199,13 @@ export default function AnalisisPanel({
         const val = respMap[p];
         const esBlanco = val === '' || val === undefined || val === null || val === '-';
         const esDoble = val === 'DOBLE';
+        const esDudosa = val === 'DUDOSA';
 
-        if (esBlanco || esDoble) {
+        if (esBlanco || esDoble || esDudosa) {
           lista.push({
             alumno,
             numeroPregunta: p,
-            estadoActual: esDoble ? 'DOBLE' : 'BLANCO',
+            estadoActual: esDoble ? 'DOBLE' : esDudosa ? 'DUDOSA' : 'BLANCO',
             respuestaActual: val || ''
           });
         }
@@ -263,7 +263,7 @@ export default function AnalisisPanel({
   const abrirModalDudas = async () => {
     if (pendientesDoblesYBlancas.length === 0) return;
     const primera = pendientesDoblesYBlancas[0];
-    setClaveDudaSeleccionada(primera.estadoActual === 'DOBLE' ? '' : primera.respuestaActual);
+    setClaveDudaSeleccionada(primera.estadoActual === 'DOBLE' || primera.estadoActual === 'DUDOSA' ? '' : primera.respuestaActual);
     setZoomDudaImagen(false);
     setModalDudasAbierto(true);
     await asegurarImagenResultado(primera.alumno);
@@ -366,7 +366,6 @@ export default function AnalisisPanel({
     ? Math.round(resultados.reduce((acc, r) => acc + Number(r.porcentaje || 0), 0) / totalAlumnos)
     : 0;
 
-  // Lista ordenada de cursos presentes en los resultados
   const cursosUnicos = useMemo(() => {
     const setCursos = new Set();
     resultados.forEach((r) => {
@@ -469,7 +468,7 @@ export default function AnalisisPanel({
             }
           }
         } else {
-          if (!resp) {
+          if (!resp || resp === 'DUDOSA') {
             omitidasList.push(r);
           } else if (resp === 'DOBLE') {
             doblesList.push(r);
@@ -656,6 +655,11 @@ export default function AnalisisPanel({
     if (!modalAlumno || !onActualizarRespuesta) return;
     setGuardandoEdicion(true);
     try {
+      setImagenesBajoDemanda((prev) => {
+        const copia = { ...prev };
+        delete copia[modalAlumno.id];
+        return copia;
+      });
       const actualizado = await onActualizarRespuesta(modalAlumno.id, respuestasEditadas);
       if (actualizado) {
         setEditandoRespuestas(false);
@@ -721,7 +725,6 @@ export default function AnalisisPanel({
     XLSX.writeFile(wb, `Reporte_${(config.tituloPrueba || 'Evaluacion').replace(/\s+/g, '_')}.xlsx`);
   };
 
-  // INFORME VISUAL COMPLETO CON TODOS LOS GRÁFICOS Y TABLERO MAESTRO
   const descargarInformeTecnicoUTP = () => {
     if (resultados.length === 0) return;
 
@@ -731,7 +734,6 @@ export default function AnalisisPanel({
     const aprobadosCount = notasArr.filter((n) => n >= notaAprob).length;
     const tasaAprobacion = totalAlumnos > 0 ? Math.round((aprobadosCount / totalAlumnos) * 100) : 0;
 
-    // ==================== PÁGINA 1: RESUMEN + GRÁFICO OAs + GRUPOS DESEMPEÑO ====================
     let y = 12;
 
     doc.setFillColor(30, 58, 138);
@@ -780,7 +782,6 @@ export default function AnalisisPanel({
 
     y += 24;
 
-    // GRÁFICO 1: BARRAS VERTICALES DE LOGRO POR OA
     doc.setDrawColor(226, 232, 240);
     doc.setFillColor(255, 255, 255);
     doc.roundedRect(12, y, 192, 84, 3, 3, 'FD');
@@ -839,7 +840,6 @@ export default function AnalisisPanel({
 
     y += 90;
 
-    // GRÁFICO 2: GRUPOS DE DESEMPEÑO
     doc.setDrawColor(226, 232, 240);
     doc.setFillColor(255, 255, 255);
     doc.roundedRect(12, y, 192, 82, 3, 3, 'FD');
@@ -888,7 +888,6 @@ export default function AnalisisPanel({
       doc.text(g.rango, xCenter, chartGrpY + chartGrpH + 8.5, { align: 'center' });
     });
 
-    // ==================== PÁGINA 2: GRÁFICO POR PREGUNTA ====================
     doc.addPage('letter', 'portrait');
     y = 12;
 
@@ -943,7 +942,6 @@ export default function AnalisisPanel({
       yBloqueP += chPH + 14;
     });
 
-    // ==================== PÁGINA 3 (LANDSCAPE): TABLERO MAESTRO COMPLETO ====================
     doc.addPage('letter', 'landscape');
     const pageW = 279.4;
     const pageH = 215.9;
@@ -1051,8 +1049,8 @@ export default function AnalisisPanel({
             bg = [241, 245, 249]; fg = [100, 116, 139]; txtCell = 'AN';
           } else if (ok) {
             bg = [220, 252, 231]; fg = [22, 101, 52]; txtCell = 'OK';
-          } else if (!resp) {
-            bg = [248, 250, 252]; fg = [148, 163, 184]; txtCell = '-';
+          } else if (!resp || resp === 'DUDOSA') {
+            bg = [248, 250, 252]; fg = [148, 163, 184]; txtCell = resp === 'DUDOSA' ? '?' : '-';
           } else {
             bg = [254, 226, 226]; fg = [153, 27, 27]; txtCell = resp === 'DOBLE' ? 'DUP' : `X:${resp}`;
           }
@@ -1130,7 +1128,6 @@ export default function AnalisisPanel({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {/* TARJETA RESUMEN GENERAL SIEMPRE VISIBLE */}
       <div style={{ background: '#ffffff', padding: '24px', borderRadius: '14px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '14px', marginBottom: '20px' }}>
           <div>
@@ -1186,7 +1183,7 @@ export default function AnalisisPanel({
                 }}
               >
                 <AlertTriangle size={15} />
-                Revisar preguntas dobles y blancas ({pendientesDoblesYBlancas.length})
+                Revisar preguntas dobles, dudosas y blancas ({pendientesDoblesYBlancas.length})
               </button>
             )}
 
@@ -1326,7 +1323,6 @@ export default function AnalisisPanel({
         </div>
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 1: LOGRO POR OA */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1408,7 +1404,6 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 2: GRUPOS DE DESEMPEÑO */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1562,7 +1557,6 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 3: GRÁFICO DE LOGRO POR PREGUNTA */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1764,7 +1758,6 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* SECCIÓN DESPLEGABLE 4: NÓMINA DE RESULTADOS INDIVIDUALES */}
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
           type="button"
@@ -1894,7 +1887,6 @@ export default function AnalisisPanel({
         )}
       </div>
 
-      {/* MODAL DE CONFIRMACIÓN DOCENTE PARA DESARROLLO Y COMPLETACIÓN IA */}
       {modalIaAbierto && revisionIaActiva && (
         <div
           onClick={() => setModalIaAbierto(false)}
@@ -2134,16 +2126,16 @@ export default function AnalisisPanel({
             <div style={{ padding: '16px 22px', background: '#fffbeb', borderBottom: '1px solid #fde68a', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
               <div>
                 <div style={{ fontSize: '11.5px', fontWeight: '800', color: '#92400e', textTransform: 'uppercase' }}>
-                  Revisión de Dobles y Blancas • {pendientesDoblesYBlancas.length} pendiente(s) por confirmar
+                  Revisión de Dobles, Dudosas y Blancas • {pendientesDoblesYBlancas.length} pendiente(s) por confirmar
                 </div>
                 <h3 style={{ margin: '3px 0 0 0', fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
                   {dudaActiva.alumno.nombre} — Pregunta {dudaActiva.numeroPregunta}{' '}
                   <span style={{
                     fontSize: '12px', padding: '2px 8px', borderRadius: '999px', marginLeft: '6px',
-                    background: dudaActiva.estadoActual === 'DOBLE' ? '#fef3c7' : '#e2e8f0',
-                    color: dudaActiva.estadoActual === 'DOBLE' ? '#b45309' : '#334155'
+                    background: dudaActiva.estadoActual === 'DOBLE' ? '#fef3c7' : dudaActiva.estadoActual === 'DUDOSA' ? '#ede9fe' : '#e2e8f0',
+                    color: dudaActiva.estadoActual === 'DOBLE' ? '#b45309' : dudaActiva.estadoActual === 'DUDOSA' ? '#5b21b6' : '#334155'
                   }}>
-                    Detectada: {dudaActiva.estadoActual === 'DOBLE' ? 'DOBLE MARCA' : 'BLANCO / OMITIDA'}
+                    Detectada: {dudaActiva.estadoActual === 'DOBLE' ? 'DOBLE MARCA' : dudaActiva.estadoActual === 'DUDOSA' ? 'DUDOSA' : 'BLANCO / OMITIDA'}
                   </span>
                 </h3>
               </div>
@@ -2413,7 +2405,7 @@ export default function AnalisisPanel({
 
                         const resp = al.respuestas?.[it.numero] || '';
                         const ok = !it.anulada && it.clavesCorrectas.includes(resp);
-                        const vacia = !resp;
+                        const vacia = !resp || resp === 'DUDOSA';
                         return (
                           <td
                             key={it.numero}
@@ -2426,7 +2418,7 @@ export default function AnalisisPanel({
                               color: it.anulada ? '#64748b' : ok ? '#166534' : vacia ? '#94a3b8' : '#991b1b'
                             }}
                           >
-                            {it.anulada ? 'ANUL' : ok ? '✓' : vacia ? '-' : resp === 'DOBLE' ? 'DUP' : `✗${resp}`}
+                            {it.anulada ? 'ANUL' : ok ? '✓' : resp === 'DUDOSA' ? '?' : vacia ? '-' : resp === 'DOBLE' ? 'DUP' : `✗${resp}`}
                           </td>
                         );
                       })}
@@ -2906,7 +2898,7 @@ export default function AnalisisPanel({
                             </small>
                           </span>
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', color: esAnulada ? '#64748b' : esOk ? '#16a34a' : actual ? '#dc2626' : '#64748b' }}>
-                            {actual === 'DOBLE' ? 'DUP' : actual || '-'}
+                            {actual === 'DOBLE' ? 'DUP' : actual === 'DUDOSA' ? 'DUD' : actual || '-'}
                             {esOk ? <CheckCircle2 size={13} /> : actual ? <XCircle size={13} /> : <MinusCircle size={13} />}
                           </span>
                         </div>

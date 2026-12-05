@@ -57,18 +57,19 @@ function construirMapaPaginasDesdeConfig(configEvaluacion) {
   let yCursor = 54;
   if (alternativas.length > 0) {
     const filasAlt = Math.ceil(alternativas.length / 2);
-    yCursor += 5 + filasAlt * 7.8 + 4;
+    const bloquesAlt = Math.floor(Math.max(0, filasAlt - 1) / 10);
+    yCursor += 9.5 + filasAlt * 7.8 + bloquesAlt * 3.8 + 3;
   }
 
   const compP1 = [];
   const compP2 = [];
   if (completacion.length > 0) {
-    yCursor += 6;
+    yCursor += 6.8;
     const filasComp = Math.ceil(completacion.length / 2);
     const altoComp = filasComp * 13;
     if (yCursor + altoComp <= 253) {
       compP1.push(...completacion);
-      yCursor += altoComp + 4;
+      yCursor += altoComp + 3;
     } else {
       compP2.push(...completacion);
     }
@@ -77,10 +78,10 @@ function construirMapaPaginasDesdeConfig(configEvaluacion) {
   const desP1 = [];
   const desP2 = [];
   if (desarrollo.length > 0) {
-    let ySim = yCursor + 6;
+    let ySim = yCursor + 6.5;
     desarrollo.forEach((d) => {
       const lineas = Math.max(3, Number(d.item?.lineas || 5));
-      const altoCaja = 6 + lineas * 7.5;
+      const altoCaja = 5.5 + lineas * 7.5;
       if (desP2.length === 0 && ySim + altoCaja <= 253) {
         desP1.push(d);
         ySim += altoCaja + 4;
@@ -102,22 +103,10 @@ function leerCodigoQR(canvas) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const { width, height } = canvas;
 
-  const cropX = Math.floor(width * 0.50);
-  const cropY = 0;
-  const cropW = width - cropX;
-  const cropH = Math.floor(height * 0.35);
-
-  const cropData = ctx.getImageData(cropX, cropY, cropW, cropH);
-  let code = jsQR(cropData.data, cropW, cropH, { inversionAttempts: 'attemptBoth' });
-
-  if (!code) {
-    const fullData = ctx.getImageData(0, 0, width, height);
-    code = jsQR(fullData.data, width, height, { inversionAttempts: 'attemptBoth' });
-  }
-
-  if (code && code.data) {
+  const parsearPayloadQR = (rawData) => {
+    if (!rawData) return null;
     try {
-      const parsed = JSON.parse(code.data);
+      const parsed = JSON.parse(rawData);
       return {
         r: parsed.r || parsed.rut || 'Sin RUT',
         n: parsed.n || parsed.nombre || 'Estudiante',
@@ -127,9 +116,74 @@ function leerCodigoQR(canvas) {
         tp: Number(parsed.tp || 1)
       };
     } catch {
-      return { r: code.data, n: 'Estudiante QR', c: '', p: 1, tp: 1 };
+      return { r: rawData, n: 'Estudiante QR', c: '', p: 1, tp: 1 };
     }
+  };
+
+  const intentarEnCanvas = (sourceCanvas, sx, sy, sw, sh) => {
+    const tmp = document.createElement('canvas');
+    tmp.width = sw;
+    tmp.height = sh;
+    const tCtx = tmp.getContext('2d', { willReadFrequently: true });
+    tCtx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+
+    const imgData = tCtx.getImageData(0, 0, sw, sh);
+    let code = jsQR(imgData.data, sw, sh, { inversionAttempts: 'attemptBoth' });
+    if (code?.data) return parsearPayloadQR(code.data);
+
+    for (const umbral of [135, 165, 195]) {
+      const bin = new ImageData(new Uint8ClampedArray(imgData.data), sw, sh);
+      const px = bin.data;
+      for (let i = 0; i < px.length; i += 4) {
+        const lum = 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+        const v = lum < umbral ? 0 : 255;
+        px[i] = v;
+        px[i + 1] = v;
+        px[i + 2] = v;
+      }
+      code = jsQR(bin.data, sw, sh, { inversionAttempts: 'attemptBoth' });
+      if (code?.data) return parsearPayloadQR(code.data);
+    }
+
+    const swSmall = Math.max(60, Math.round(sw * 0.58));
+    const shSmall = Math.max(60, Math.round(sh * 0.58));
+    const smallCanvas = document.createElement('canvas');
+    smallCanvas.width = swSmall;
+    smallCanvas.height = shSmall;
+    const sCtx = smallCanvas.getContext('2d', { willReadFrequently: true });
+    sCtx.drawImage(tmp, 0, 0, sw, sh, 0, 0, swSmall, shSmall);
+    const smallData = sCtx.getImageData(0, 0, swSmall, shSmall);
+    code = jsQR(smallData.data, swSmall, shSmall, { inversionAttempts: 'attemptBoth' });
+    if (code?.data) return parsearPayloadQR(code.data);
+
+    return null;
+  };
+
+  const cropX = Math.floor(width * 0.48);
+  const cropY = 0;
+  const cropW = Math.max(1, width - cropX);
+  const cropH = Math.max(1, Math.floor(height * 0.36));
+
+  const directa =
+    intentarEnCanvas(canvas, cropX, cropY, cropW, cropH) ||
+    intentarEnCanvas(canvas, 0, 0, width, height);
+
+  if (directa) return directa;
+
+  for (const grados of [90, 180, 270]) {
+    const rotCanvas = document.createElement('canvas');
+    const esVertical = grados === 90 || grados === 270;
+    rotCanvas.width = esVertical ? height : width;
+    rotCanvas.height = esVertical ? width : height;
+    const rCtx = rotCanvas.getContext('2d', { willReadFrequently: true });
+    rCtx.translate(rotCanvas.width / 2, rotCanvas.height / 2);
+    rCtx.rotate((grados * Math.PI) / 180);
+    rCtx.drawImage(canvas, -width / 2, -height / 2);
+
+    const encontrada = intentarEnCanvas(rotCanvas, 0, 0, rotCanvas.width, rotCanvas.height);
+    if (encontrada) return encontrada;
   }
+
   return null;
 }
 
@@ -224,6 +278,11 @@ function normalizarNumeroTexto(val) {
   return String(val ?? '').trim().replace(',', '.').toLowerCase();
 }
 
+function calcularInicioYAlternativas(sec, esPagina1SoloAlternativas) {
+  if (!esPagina1SoloAlternativas) return 63.5;
+  return sec.alternativas.length > 0 ? 58 : 56;
+}
+
 function pintarAnotacionesSobreCanvas(outCtx, respuestas, configEvaluacion, paginaHoja = 1) {
   const alternativasStr = configEvaluacion?.alternativas || 'ABCD';
   const opciones = alternativasStr.split('');
@@ -233,18 +292,19 @@ function pintarAnotacionesSobreCanvas(outCtx, respuestas, configEvaluacion, pagi
 
   const { seccionesP1, seccionesP2 } = construirMapaPaginasDesdeConfig(configEvaluacion);
   const sec = paginaHoja === 2 ? seccionesP2 : seccionesP1;
-  const soloAlternativas = sec.completacion.length === 0 && sec.desarrollo.length === 0;
+  const soloAlternativas = paginaHoja === 1 && sec.completacion.length === 0 && sec.desarrollo.length === 0;
   let yCursor = 54;
 
   if (sec.alternativas.length > 0) {
-    const inicioYAlt = soloAlternativas ? 56 : 62.2;
+    const inicioYAlt = calcularInicioYAlternativas(sec, soloAlternativas);
     const mitad = soloAlternativas ? 25 : Math.ceil(sec.alternativas.length / 2);
 
     sec.alternativas.forEach(({ p }, idxItem) => {
       const col = idxItem < mitad ? 0 : 1;
       const fila = idxItem < mitad ? idxItem : idxItem - mitad;
       const baseX = col === 0 ? 32 : 122;
-      const baseY = inicioYAlt + fila * 7.8;
+      const bloquesDeDiez = Math.floor(fila / 10);
+      const baseY = inicioYAlt + fila * 7.8 + bloquesDeDiez * 3.8;
 
       const burbujas = opciones.map((letra, idx) => {
         const cx = baseX + idx * 11;
@@ -304,7 +364,8 @@ function pintarAnotacionesSobreCanvas(outCtx, respuestas, configEvaluacion, pagi
     });
 
     const filasUsadas = Math.min(mitad, sec.alternativas.length);
-    yCursor = inicioYAlt + filasUsadas * 7.8 + 3;
+    const bloquesTotales = Math.floor(Math.max(0, filasUsadas - 1) / 10);
+    yCursor = inicioYAlt + filasUsadas * 7.8 + bloquesTotales * 3.8 + 3;
   }
 
   if (sec.completacion.length > 0) {
@@ -410,22 +471,36 @@ export async function actualizarAnotacionesImagenOMR(imagenBase64, respuestasMap
 
   const { seccionesP1 } = construirMapaPaginasDesdeConfig(configEvaluacion);
   const soloAlternativas = seccionesP1.completacion.length === 0 && seccionesP1.desarrollo.length === 0;
-  const inicioYAlt = soloAlternativas ? 56 : 62.2;
+  const inicioYAlt = calcularInicioYAlternativas(seccionesP1, soloAlternativas);
   const mitad = soloAlternativas ? 25 : Math.ceil(seccionesP1.alternativas.length / 2);
 
   ctx.save();
   ctx.scale(escalaX, escalaY);
-  seccionesP1.alternativas.forEach((_, idxItem) => {
+  seccionesP1.alternativas.forEach(({ p }, idxItem) => {
     const col = idxItem < mitad ? 0 : 1;
     const fila = idxItem < mitad ? idxItem : idxItem - mitad;
     const baseX = col === 0 ? 32 : 122;
-    const baseY = inicioYAlt + fila * 7.8;
+    const bloquesDeDiez = Math.floor(fila / 10);
+    const baseY = inicioYAlt + fila * 7.8 + bloquesDeDiez * 3.8;
 
     const ultX = Math.round((baseX + (opciones.length - 1) * 11 - 16) * 10);
     const py = Math.round((baseY - 16) * 10);
 
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(ultX + 20, py - 27, 275, 54);
+
+    // Limpia aros previos alrededor de cada burbuja de esta fila
+    opciones.forEach((_, idx) => {
+      const cx = baseX + idx * 11;
+      const px = Math.round((cx - 16) * 10);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(px, py, 28, 0, 2 * Math.PI);
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#ffffff';
+      ctx.stroke();
+      ctx.restore();
+    });
   });
 
   pintarAnotacionesSobreCanvas(ctx, respuestasMap, configEvaluacion, 1);
@@ -581,11 +656,11 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
   const radioNucleoPx = 12;
   const respuestas = {};
 
-  const soloAlternativas = secActual.completacion.length === 0 && secActual.desarrollo.length === 0;
+  const soloAlternativas = paginaHoja === 1 && secActual.completacion.length === 0 && secActual.desarrollo.length === 0;
   let yCursor = 54;
 
   if (secActual.alternativas.length > 0) {
-    const inicioYAlt = soloAlternativas ? 56 : 62.2;
+    const inicioYAlt = calcularInicioYAlternativas(secActual, soloAlternativas);
     const mitad = soloAlternativas ? 25 : Math.ceil(secActual.alternativas.length / 2);
 
     const offsets = [
@@ -596,12 +671,12 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
       [0, 4]
     ];
 
-    // Paso A: medir cada pregunta por separado para obtener sus densidades y una referencia global de la hoja
     const preguntasAnalizadas = secActual.alternativas.map(({ p }, idxItem) => {
       const col = idxItem < mitad ? 0 : 1;
       const fila = idxItem < mitad ? idxItem : idxItem - mitad;
       const baseX = col === 0 ? 32 : 122;
-      const baseY = inicioYAlt + fila * 7.8;
+      const bloquesDeDiez = Math.floor(fila / 10);
+      const baseY = inicioYAlt + fila * 7.8 + bloquesDeDiez * 3.8;
 
       const densidades = opciones.map((letra, idx) => {
         const cx = baseX + idx * 11;
@@ -652,18 +727,17 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
       return { p, densidades, masOscuraPregunta };
     });
 
-    // Referencia de oscuridad real del lápiz en esta hoja (tomando el cuartil más oscuro de las preguntas)
     const oscuridadesHoja = preguntasAnalizadas
       .map((item) => item.masOscuraPregunta.brilloNucleo)
-      .filter((v) => v < 215)
+      .filter((v) => v < 228)
       .sort((a, b) => a - b);
 
     const nivelMarcaHoja = oscuridadesHoja.length > 0
       ? oscuridadesHoja.slice(0, Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))).reduce((acc, v) => acc + v, 0) /
         Math.max(1, Math.ceil(oscuridadesHoja.length * 0.6))
-      : 175;
+      : 185;
 
-    // Paso B: evaluar cada pregunta de forma independiente
+    // Evaluación independiente por pregunta (las marcas de otras preguntas no se mezclan)
     preguntasAnalizadas.forEach(({ p, densidades }) => {
       const ordenadosRatio = [...densidades].sort((a, b) => a.ratio - b.ratio);
       const fondoFilaRatio = (ordenadosRatio[0].ratio + ordenadosRatio[1].ratio) / 2;
@@ -675,47 +749,46 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
       const masOscura = porOscuridad[0];
       const segundaOscura = porOscuridad[1] || { brilloNucleo: 255, ratio: 0 };
 
-      const umbralRatioFirme = 0.34;
-      const deltaRatioFirme = 0.14;
+      const techoSuave = Math.min(228, Math.max(212, nivelMarcaHoja + 22));
 
-      // Adaptación para lápiz claro / grafito suave según la intensidad general de la hoja
-      const techoBrilloSuave = Math.min(216, Math.max(198, nivelMarcaHoja + 26));
-      const deltaBrilloSuave = 22;
+      const esMarcaValida = (d) => {
+        const caidaBrillo = fondoFilaBrillo - d.brilloNucleo;
+        const deltaRatio = d.ratio - fondoFilaRatio;
 
-      const candidatasFirmes = densidades.filter((d) => {
-        const esOscuraFirme =
-          d.ratio >= umbralRatioFirme &&
-          d.ratio - fondoFilaRatio >= deltaRatioFirme;
+        const marcaOscura = d.ratio >= 0.22 && deltaRatio >= 0.14;
+        const marcaGrafitoSuave =
+          d.brilloNucleo <= techoSuave &&
+          caidaBrillo >= 16 &&
+          (d !== masOscura || segundaOscura.brilloNucleo - d.brilloNucleo >= 10);
 
-        const esGrafitoClaro =
-          d.brilloNucleo <= techoBrilloSuave &&
-          fondoFilaBrillo - d.brilloNucleo >= deltaBrilloSuave &&
-          (d !== masOscura || segundaOscura.brilloNucleo - d.brilloNucleo >= 12);
+        return marcaOscura || marcaGrafitoSuave;
+      };
 
-        return esOscuraFirme || esGrafitoClaro;
-      });
-
+      const candidatas = densidades.filter(esMarcaValida);
       let respuestaFinal = '';
 
-      if (candidatasFirmes.length === 1) {
-        respuestaFinal = candidatasFirmes[0].letra;
-      } else if (candidatasFirmes.length > 1) {
-        // Dos marcas en la MISMA pregunta -> DOBLE, salvo relleno firme + roce/borrado muy leve
-        const muyLlenas = candidatasFirmes.filter((c) => c.ratio >= 0.52);
-        const rocesLeves = candidatasFirmes.filter((c) => c.ratio < 0.25);
+      if (candidatas.length === 1) {
+        respuestaFinal = candidatas[0].letra;
+      } else if (candidatas.length >= 2) {
+        const ordenadas = [...candidatas].sort(
+          (a, b) => b.ratio - a.ratio || a.brilloNucleo - b.brilloNucleo
+        );
+        const principal = ordenadas[0];
+        const secundaria = ordenadas[1];
 
-        if (muyLlenas.length === 1 && rocesLeves.length === candidatasFirmes.length - 1) {
-          respuestaFinal = muyLlenas[0].letra;
+        if (
+          principal.ratio >= 0.45 &&
+          secundaria.ratio < 0.14 &&
+          (fondoFilaBrillo - secundaria.brilloNucleo) < 20
+        ) {
+          respuestaFinal = principal.letra;
         } else {
           respuestaFinal = 'DOBLE';
         }
       } else {
-        // Sin marca firme: comparar dentro de la fila y contra el nivel de marca de la hoja
-        const diferenciaEnFila = segundaOscura.brilloNucleo - masOscura.brilloNucleo;
-        const caidaRespectoFondo = fondoFilaBrillo - masOscura.brilloNucleo;
-        const cercaDeMarcaHoja = masOscura.brilloNucleo <= Math.min(224, nivelMarcaHoja + 34);
-
-        if (cercaDeMarcaHoja && caidaRespectoFondo >= 15 && diferenciaEnFila >= 10) {
+        const caidaMasOscura = fondoFilaBrillo - masOscura.brilloNucleo;
+        const saltoEnFila = segundaOscura.brilloNucleo - masOscura.brilloNucleo;
+        if (masOscura.brilloNucleo <= 236 && caidaMasOscura >= 10 && saltoEnFila >= 8) {
           respuestaFinal = 'DUDOSA';
         }
       }
@@ -724,7 +797,8 @@ export async function procesarHojaOMR(archivoImagen, configEvaluacion) {
     });
 
     const filasUsadas = Math.min(mitad, secActual.alternativas.length);
-    yCursor = (soloAlternativas ? 56 : 62.2) + filasUsadas * 7.8 + 3;
+    const bloquesTotales = Math.floor(Math.max(0, filasUsadas - 1) / 10);
+    yCursor = inicioYAlt + filasUsadas * 7.8 + bloquesTotales * 3.8 + 3;
   }
 
   const recortesIA = {};

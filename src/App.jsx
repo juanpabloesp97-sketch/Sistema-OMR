@@ -57,6 +57,86 @@ function obtenerPuntajeItem(item) {
   return 1;
 }
 
+function normalizarRut(rut = '') {
+  return String(rut).replace(/[^0-9kK]/g, '').toUpperCase();
+}
+
+function normalizarNombre(nombre = '') {
+  return String(nombre)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function buscarCoincidenciaAlumnoPorNombreYRut(datosExtraidos, nomina = []) {
+  if (!datosExtraidos || !Array.isArray(nomina) || nomina.length === 0) {
+    return { tipo: 'ninguna', candidato: null, motivo: '' };
+  }
+
+  const rutExtraido = normalizarRut(datosExtraidos.rut || '');
+  const nombreExtraido = normalizarNombre(datosExtraidos.nombre || '');
+  const tokensExtraidos = nombreExtraido ? nombreExtraido.split(' ').filter((t) => t.length >= 2) : [];
+
+  if (rutExtraido.length >= 6) {
+    const porRut = nomina.find((est) => normalizarRut(est.rut) === rutExtraido);
+    if (porRut) {
+      return {
+        tipo: 'segura',
+        candidato: porRut,
+        motivo: `Coincidencia exacta por RUT (${porRut.rut})`
+      };
+    }
+  }
+
+  let mejor = null;
+  let segundoMejorScore = 0;
+
+  for (const est of nomina) {
+    const nomEst = normalizarNombre(est.nombre || '');
+    if (!nomEst || tokensExtraidos.length === 0) continue;
+
+    if (nomEst === nombreExtraido) {
+      return {
+        tipo: 'segura',
+        candidato: est,
+        motivo: `Coincidencia exacta de nombre (${est.nombre})`
+      };
+    }
+
+    const tokensEst = nomEst.split(' ');
+    const coincidencias = tokensExtraidos.filter((tk) => tokensEst.includes(tk)).length;
+    const score = coincidencias / Math.max(tokensExtraidos.length, tokensEst.length);
+
+    if (!mejor || score > mejor.score) {
+      segundoMejorScore = mejor ? mejor.score : 0;
+      mejor = { est, score, coincidencias };
+    } else if (score > segundoMejorScore) {
+      segundoMejorScore = score;
+    }
+  }
+
+  if (mejor && mejor.score >= 0.75 && mejor.coincidencias >= 2 && mejor.score - segundoMejorScore >= 0.2) {
+    return {
+      tipo: 'segura',
+      candidato: mejor.est,
+      motivo: `Coincidencia alta de nombre (${mejor.est.nombre})`
+    };
+  }
+
+  if (mejor && mejor.score >= 0.45 && mejor.coincidencias >= 1) {
+    return {
+      tipo: 'sugerencia',
+      candidato: mejor.est,
+      motivo: `Posible coincidencia: ${mejor.est.nombre} (${mejor.est.rut})`
+    };
+  }
+
+  return { tipo: 'ninguna', candidato: null, motivo: '' };
+}
+
 function BarraProgresoAzul({ visible, titulo = 'Cargando...', porcentaje = 0, detalle = '' }) {
   if (!visible) return null;
   const pct = Math.max(5, Math.min(100, Math.round(porcentaje)));
@@ -1453,18 +1533,19 @@ export default function App() {
     let yCursor = 54;
     if (alternativas.length > 0) {
       const filasAlt = Math.ceil(alternativas.length / 2);
-      yCursor += 5 + filasAlt * 7.8 + 4;
+      const bloquesAlt = Math.floor(Math.max(0, filasAlt - 1) / 10);
+      yCursor += 8.2 + filasAlt * 7.8 + bloquesAlt * 3.8 + 3;
     }
 
     const compP1 = [];
     const compP2 = [];
     if (completacion.length > 0) {
-      yCursor += 6;
+      yCursor += 6.8;
       const filasComp = Math.ceil(completacion.length / 2);
       const altoComp = filasComp * 13;
       if (yCursor + altoComp <= 253) {
         compP1.push(...completacion);
-        yCursor += altoComp + 4;
+        yCursor += altoComp + 3;
       } else {
         compP2.push(...completacion);
       }
@@ -1473,10 +1554,10 @@ export default function App() {
     const desP1 = [];
     const desP2 = [];
     if (desarrollo.length > 0) {
-      let ySim = yCursor + 6;
+      let ySim = yCursor + 6.5;
       desarrollo.forEach((d) => {
         const lineas = Math.max(3, Number(d.item?.lineas || 5));
-        const altoCaja = 6 + lineas * 7.5;
+        const altoCaja = 5.5 + lineas * 7.5;
         if (desP2.length === 0 && ySim + altoCaja <= 253) {
           desP1.push(d);
           ySim += altoCaja + 4;
@@ -1638,6 +1719,7 @@ export default function App() {
     );
   };
 
+  // Burbujas en blanco (sin letra interior) y fila guía de letras A B C D cada 10 preguntas
   const dibujarCuerpoSeccionesHoja = (doc, seccionesPagina, opciones) => {
     const { alternativas, completacion, desarrollo } = seccionesPagina;
     const soloAlternativas = completacion.length === 0 && desarrollo.length === 0;
@@ -1653,37 +1735,46 @@ export default function App() {
         doc.setFontSize(7.2);
         doc.setTextColor(0, 0, 0);
         doc.text('SECCIÓN I: SELECCIÓN MÚLTIPLE', 25.5, yCursor + 3.4);
-        yCursor += 8.2;
+        yCursor += 9.5;
       } else {
-        yCursor = 56;
+        yCursor = 58;
       }
 
       const mitad = soloAlternativas ? 25 : Math.ceil(alternativas.length / 2);
-      doc.setDrawColor(60, 60, 60);
-      doc.setLineWidth(0.3);
 
       alternativas.forEach(({ p }, idx) => {
         const col = idx < mitad ? 0 : 1;
         const fila = idx < mitad ? idx : idx - mitad;
         const baseX = col === 0 ? 32 : 122;
-        const baseY = yCursor + fila * 7.8;
+        const bloquesDeDiez = Math.floor(fila / 10);
+        const baseY = yCursor + fila * 7.8 + bloquesDeDiez * 3.8;
+
+        if (fila % 10 === 0) {
+          doc.setFont('helvetica', 'bold');
+          doc.setFontSize(7.5);
+          doc.setTextColor(70, 70, 70);
+          opciones.forEach((letra, idxOpt) => {
+            const cx = baseX + idxOpt * 11;
+            doc.text(letra, cx - 1.2, baseY - 4.2);
+          });
+        }
 
         doc.setFontSize(9);
         doc.setFont('helvetica', 'bold');
         doc.setTextColor(0, 0, 0);
         doc.text(`${p}.`, baseX - 8, baseY + 1.5);
 
-        opciones.forEach((letra, idxOpt) => {
+        doc.setDrawColor(60, 60, 60);
+        doc.setLineWidth(0.32);
+        opciones.forEach((_, idxOpt) => {
           const cx = baseX + idxOpt * 11;
           doc.circle(cx, baseY, 2.7, 'S');
-          doc.setFontSize(7.5);
-          doc.setFont('helvetica', 'normal');
-          doc.text(letra, cx - 1.3, baseY + 1);
         });
       });
 
       const filasUsadas = Math.min(mitad, alternativas.length);
-      yCursor += filasUsadas * 7.8 + 3;
+      const bloquesTotales = Math.floor(Math.max(0, filasUsadas - 1) / 10);
+      yCursor += filasUsadas * 7.8 + bloquesTotales * 3.8 + 3;
     }
 
     if (completacion.length > 0) {
@@ -2234,13 +2325,19 @@ export default function App() {
         config.cursoId ||
         (cursosDelNivelActivo[0]?.id || '');
 
+      const primeraHoja = enriquecidas[0];
+      const matchInicial = buscarCoincidenciaAlumnoPorNombreYRut(
+        primeraHoja?.datosExtraidosIA || { nombre: primeraHoja?.nombre, rut: '' },
+        estudiantesVisiblesEval
+      );
+
       setHojasSinQrPendientes(enriquecidas);
       setIndiceHojaSinQr(0);
-      setBusquedaAlumnoModal('');
-      setRutSeleccionadoModal('');
+      setBusquedaAlumnoModal(matchInicial.tipo === 'sugerencia' && matchInicial.candidato ? matchInicial.candidato.nombre : '');
+      setRutSeleccionadoModal(matchInicial.tipo === 'sugerencia' && matchInicial.candidato ? matchInicial.candidato.rut : '');
       setMostrarFormNuevoAlumnoModal(false);
-      setNuevoRutModal('');
-      setNuevoNombreModal('');
+      setNuevoRutModal(primeraHoja?.datosExtraidosIA?.rut || '');
+      setNuevoNombreModal(primeraHoja?.datosExtraidosIA?.nombre || '');
       setCursoIdNuevoAlumnoModal(cursoDefault);
     }
   };
@@ -2417,15 +2514,44 @@ export default function App() {
     setNuevoRutModal('');
     setNuevoNombreModal('');
     if (indiceHojaSinQr + 1 < hojasSinQrPendientes.length) {
-      setIndiceHojaSinQr(indiceHojaSinQr + 1);
-      setRutSeleccionadoModal('');
-      setBusquedaAlumnoModal('');
+      const nextIdx = indiceHojaSinQr + 1;
+      const nextHoja = hojasSinQrPendientes[nextIdx];
+      const matchNext = buscarCoincidenciaAlumnoPorNombreYRut(
+        nextHoja?.datosExtraidosIA || { nombre: nextHoja?.nombre, rut: '' },
+        estudiantesVisiblesEval
+      );
+      setIndiceHojaSinQr(nextIdx);
+      setRutSeleccionadoModal(matchNext.tipo === 'sugerencia' && matchNext.candidato ? matchNext.candidato.rut : '');
+      setBusquedaAlumnoModal(matchNext.tipo === 'sugerencia' && matchNext.candidato ? matchNext.candidato.nombre : '');
+      setNuevoRutModal(nextHoja?.datosExtraidosIA?.rut || '');
+      setNuevoNombreModal(nextHoja?.datosExtraidosIA?.nombre || '');
     } else {
       setHojasSinQrPendientes([]);
       setIndiceHojaSinQr(0);
       setRutSeleccionadoModal('');
       setBusquedaAlumnoModal('');
     }
+  };
+
+  const intentarIdentificarConIA = async (regSinQr) => {
+    if (!supabase || !regSinQr?.imagenProcesada) return null;
+    try {
+      const { data } = await supabase.functions.invoke('ia-evaluacion', {
+        body: {
+          accion: 'identificar_estudiante_hoja',
+          imagenBase64: regSinQr.imagenProcesada
+        }
+      });
+      if (data && (data.nombre || data.rut)) {
+        return {
+          nombre: String(data.nombre || '').trim(),
+          rut: String(data.rut || '').trim()
+        };
+      }
+    } catch {
+      return null;
+    }
+    return null;
   };
 
   const manejarEscaneo = async (e) => {
@@ -2520,7 +2646,39 @@ export default function App() {
         }
       }
 
-      const registrosCrudos = [...Array.from(mapaEstudiantesLote.values()), ...sinQrLista];
+      // Antes de pedirte ayuda en el modal, intentar identificar hojas sin QR por Nombre + RUT con IA
+      for (let s = 0; s < sinQrLista.length; s++) {
+        const hojaSinQr = sinQrLista[s];
+        const datosIa = await intentarIdentificarConIA(hojaSinQr);
+        if (datosIa) {
+          hojaSinQr.datosExtraidosIA = datosIa;
+          const match = buscarCoincidenciaAlumnoPorNombreYRut(datosIa, estudiantesVisiblesEval);
+          hojaSinQr.matchIA = match;
+
+          if (match.tipo === 'segura' && match.candidato) {
+            const estMatch = match.candidato;
+            const rutClaveMatch = estMatch.rut.trim().toLowerCase();
+            const existente = mapaEstudiantesLote.get(rutClaveMatch) || {
+              rut: estMatch.rut,
+              nombre: estMatch.nombre,
+              curso: estMatch.curso_nombre || hojaSinQr.curso || cursoPorDefecto,
+              respuestas: {},
+              recortesIA: {},
+              imagenProcesada: null
+            };
+            existente.respuestas = { ...existente.respuestas, ...(hojaSinQr.respuestas || {}) };
+            existente.recortesIA = { ...existente.recortesIA, ...(hojaSinQr.recortesIA || {}) };
+            if (!existente.imagenProcesada) {
+              existente.imagenProcesada = hojaSinQr.imagenProcesada;
+            }
+            mapaEstudiantesLote.set(rutClaveMatch, existente);
+            sinQrLista[s] = null;
+          }
+        }
+      }
+
+      const sinQrRestantes = sinQrLista.filter(Boolean);
+      const registrosCrudos = [...Array.from(mapaEstudiantesLote.values()), ...sinQrRestantes];
       const nuevosResultados = [];
 
       for (let i = 0; i < registrosCrudos.length; i++) {
@@ -2596,7 +2754,9 @@ export default function App() {
           porcentaje: calificacion.porcentaje,
           nota: calificacion.nota,
           respuestas: respuestasFinales,
-          imagenProcesada: reg.imagenProcesada
+          imagenProcesada: reg.imagenProcesada,
+          datosExtraidosIA: reg.datosExtraidosIA || null,
+          matchIA: reg.matchIA || null
         });
       }
 
@@ -2676,7 +2836,18 @@ export default function App() {
               }).length;
 
               if (sinQrCount > 0) {
-                await abrirAsistenteHojasSinQr(listaActualizada);
+                const metaPorIdx = new Map();
+                resultadosAGuardar.forEach((nReg, idxN) => {
+                  metaPorIdx.set(idxN, {
+                    datosExtraidosIA: nReg.datosExtraidosIA || null,
+                    matchIA: nReg.matchIA || null
+                  });
+                });
+                const listaConMeta = listaActualizada.map((r, idxR) => ({
+                  ...r,
+                  ...(metaPorIdx.get(idxR) || {})
+                }));
+                await abrirAsistenteHojasSinQr(listaConMeta);
               } else {
                 alert(`${resultadosAGuardar.length} resultado(s) guardado(s) correctamente.`);
               }
@@ -2927,6 +3098,13 @@ export default function App() {
   });
 
   const hojaSinQrActual = hojasSinQrPendientes[indiceHojaSinQr] || null;
+  const matchHojaActual = hojaSinQrActual
+    ? buscarCoincidenciaAlumnoPorNombreYRut(
+        hojaSinQrActual.datosExtraidosIA || { nombre: hojaSinQrActual.nombre, rut: '' },
+        estudiantesVisiblesEval
+      )
+    : { tipo: 'ninguna', candidato: null, motivo: '' };
+
   const alumnosFiltradosModal = estudiantesVisiblesEval
     .filter((est) => {
       const q = busquedaAlumnoModal.trim().toLowerCase();
@@ -4549,7 +4727,6 @@ export default function App() {
                   }}
                 />
 
-                {/* SECCIÓN DESPLEGABLE: HOJAS CORREGIDAS PARA DEVOLUCIÓN */}
                 <div className="acordeon-colegio" style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
                   <button
                     type="button"
@@ -4900,6 +5077,12 @@ export default function App() {
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', justifyContent: 'space-between' }}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                    {(matchHojaActual.tipo === 'sugerencia' && matchHojaActual.motivo) && (
+                      <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', borderRadius: '9px', padding: '9px 12px', fontSize: '12.5px', fontWeight: '600' }}>
+                        IA: {matchHojaActual.motivo}. Revísalo y confirma abajo.
+                      </div>
+                    )}
+
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       <div style={{ fontSize: '13.5px', fontWeight: '700', color: '#0f172a' }}>
                         Selecciona un estudiante existente o crea uno nuevo:
