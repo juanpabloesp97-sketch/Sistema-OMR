@@ -203,6 +203,8 @@ export default function GestionUsuarios({
   const [creandoOrg, setCreandoOrg] = useState(false);
   const [nombreOrgEdicion, setNombreOrgEdicion] = useState('');
   const [guardandoNombreOrg, setGuardandoNombreOrg] = useState(false);
+  const [cuposColegioEdicion, setCuposColegioEdicion] = useState(30);
+  const [guardandoCuposColegio, setGuardandoCuposColegio] = useState(false);
 
   const [colegiosLista, setColegiosLista] = useState([]);
   const [colegioGestionId, setColegioGestionId] = useState(
@@ -466,6 +468,36 @@ export default function GestionUsuarios({
   useEffect(() => {
     setNombreOrgEdicion(organizacionActivaObj.nombre || '');
   }, [organizacionActivaObj.id, organizacionActivaObj.nombre]);
+  useEffect(() => {
+    setCuposColegioEdicion(Number(colegioObjetivoObj?.max_usuarios || 30));
+  }, [colegioObjetivoObj?.id, colegioObjetivoObj?.max_usuarios]);
+
+  const guardarCuposColegioActivo = async (e) => {
+    e.preventDefault();
+    if (!puedeGestionarOrganizaciones || !supabase || !colegioObjetivoObj?.id) return;
+
+    const nuevoCupo = Math.max(1, Number(cuposColegioEdicion) || 1);
+    setGuardandoCuposColegio(true);
+    try {
+      const { error } = await supabase
+        .from('colegios')
+        .update({ max_usuarios: nuevoCupo })
+        .eq('id', colegioObjetivoObj.id);
+
+      if (error) {
+        alert('Error al actualizar cupos del colegio: ' + error.message);
+        return;
+      }
+
+      if (onRecargarColegio) {
+        await onRecargarColegio();
+      }
+      await cargarTodo(colegioObjetivoObj.id, organizacionActivaId);
+      alert(`Cupos actualizados a ${nuevoCupo} para "${colegioObjetivoObj.nombre}".`);
+    } finally {
+      setGuardandoCuposColegio(false);
+    }
+  };
 
   const crearNuevaOrganizacion = async (e) => {
     e.preventDefault();
@@ -1219,6 +1251,58 @@ export default function GestionUsuarios({
               }}
             >
               {guardandoNombreOrg ? 'Guardando...' : 'Renombrar Organización'}
+            </button>
+          </form>
+          <form
+            onSubmit={guardarCuposColegioActivo}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              background: '#ffffff',
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              marginBottom: '14px'
+            }}
+          >
+            <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
+              Cupos disponibles ({colegioObjetivoObj.nombre}):
+            </span>
+            <input
+              type="number"
+              min="1"
+              max="1000"
+              value={cuposColegioEdicion}
+              onChange={(e) => setCuposColegioEdicion(e.target.value)}
+              style={{
+                width: '110px',
+                padding: '8px 11px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                fontSize: '13px',
+                fontWeight: '700'
+              }}
+            />
+            <span style={{ fontSize: '12px', color: '#64748b' }}>
+              (En uso: {listaUsuarios.length})
+            </span>
+            <button
+              type="submit"
+              disabled={guardandoCuposColegio}
+              style={{
+                background: '#1e3a8a',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '8px 14px',
+                fontWeight: '700',
+                fontSize: '12.5px',
+                cursor: 'pointer'
+              }}
+            >
+              {guardandoCuposColegio ? 'Guardando...' : 'Guardar Cupos'}
             </button>
           </form>
 
