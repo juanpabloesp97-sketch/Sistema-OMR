@@ -205,6 +205,7 @@ export default function GestionUsuarios({
   const [pasoSubModalTema, setPasoSubModalTema] = useState(null);
   const [temaSeleccionadoId, setTemaSeleccionadoId] = useState('azul_institucional');
   const [colorPersonalizado, setColorPersonalizado] = useState(COLOR_PREDETERMINADO);
+  const [nombreTemaPersonalizado, setNombreTemaPersonalizado] = useState('Tema Personalizado');
   const [temaPastel, setTemaPastel] = useState({
     colorFondo: '#f8fafc',
     colorRectangulos: '#eff6ff',
@@ -260,6 +261,7 @@ export default function GestionUsuarios({
     const tonosBase = generarTonosPastelDesdeColor(colorNorm);
     setTemaSeleccionadoId(temaId);
     setColorPersonalizado(colorNorm);
+    setNombreTemaPersonalizado(colObj?.nombre_tema_pastel || 'Tema Personalizado');
     setLogoHojasUrl(colObj?.logo_url || '');
     setLogoSidebarUrl(colObj?.logo_sidebar_url || colObj?.logo_url || '');
     setTemaPastel({
@@ -437,20 +439,34 @@ export default function GestionUsuarios({
   const guardarAparienciaColegio = async () => {
     if (!supabase || !colegioGestionId) return;
     const colorFinal = normalizarColorHex(colorActivoPreview, COLOR_PREDETERMINADO);
+    const nombreTemaFinal = (nombreTemaPersonalizado || '').trim() || 'Tema Personalizado';
 
     setGuardandoApariencia(true);
     try {
-      const { error } = await supabase
+      const payloadBase = {
+        tema_id: temaSeleccionadoId,
+        color_primario: colorFinal,
+        color_fondo_pastel: temaPastel.colorFondo,
+        color_rectangulos_pastel: temaPastel.colorRectangulos,
+        color_boton_pastel: temaPastel.colorBoton,
+        color_sidebar_pastel: temaPastel.colorSidebar
+      };
+
+      let { error } = await supabase
         .from('colegios')
         .update({
-          tema_id: temaSeleccionadoId,
-          color_primario: colorFinal,
-          color_fondo_pastel: temaPastel.colorFondo,
-          color_rectangulos_pastel: temaPastel.colorRectangulos,
-          color_boton_pastel: temaPastel.colorBoton,
-          color_sidebar_pastel: temaPastel.colorSidebar
+          ...payloadBase,
+          nombre_tema_pastel: nombreTemaFinal
         })
         .eq('id', colegioGestionId);
+
+      if (error && /nombre_tema_pastel/i.test(error.message || '')) {
+        const resRetry = await supabase
+          .from('colegios')
+          .update(payloadBase)
+          .eq('id', colegioGestionId);
+        error = resRetry.error;
+      }
 
       if (error) {
         alert('Error al guardar apariencia del colegio: ' + error.message);
@@ -471,7 +487,7 @@ export default function GestionUsuarios({
       await cargarTodo(colegioGestionId);
       setModalTemaAbierto(false);
       setPasoSubModalTema(null);
-      alert('Apariencia del establecimiento actualizada en la nube.');
+      alert('Tema guardado correctamente.');
     } finally {
       setGuardandoApariencia(false);
     }
@@ -1125,7 +1141,7 @@ export default function GestionUsuarios({
 
       <SeccionDesplegable
         titulo={`Logos y Apariencia — ${colegioObjetivoObj.nombre}`}
-        subtitulo="Configura los logos para hojas de respuestas y barra lateral, o abre el modal de tema pastel."
+        subtitulo="Configura los logos para hojas de respuestas y barra lateral, o configura el tema del colegio."
         icono={Palette}
         badge={colorActivoPreview}
         abierta={pestanasAbiertas.apariencia}
@@ -1220,7 +1236,7 @@ export default function GestionUsuarios({
               }}
             >
               <Palette size={15} />
-              Configurar Tema Pastel
+              Configurar tema
             </button>
           </div>
 
@@ -1297,10 +1313,18 @@ export default function GestionUsuarios({
                 )}
                 <div>
                   <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '800', color: '#0f172a' }}>
-                    Tema Pastel del Colegio — {colegioObjetivoObj.nombre}
+                    {pasoSubModalTema === 'predeterminados'
+                      ? 'Temas predeterminados'
+                      : pasoSubModalTema === 'personalizados'
+                        ? 'Temas personalizados'
+                        : `Configurar tema — ${colegioObjetivoObj.nombre}`}
                   </h3>
                   <div style={{ fontSize: '12px', color: '#334155' }}>
-                    Tonos pastel suaves para mantener siempre legible el texto
+                    {pasoSubModalTema === 'predeterminados'
+                      ? 'Selecciona una paleta con tonos pastel suaves y barrita de color'
+                      : pasoSubModalTema === 'personalizados'
+                        ? 'Ponle nombre, ajusta los 4 colores pastel y guarda el tema'
+                        : 'Elige entre temas predeterminados o temas personalizados'}
                   </div>
                 </div>
               </div>
@@ -1324,161 +1348,156 @@ export default function GestionUsuarios({
               </button>
             </div>
 
-            {pasoSubModalTema === 'paletas' ? (
+            {!pasoSubModalTema && (
               <div
                 style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: '14px',
                   background: temaPastel.colorRectangulos,
                   border: '1px solid #cbd5e1',
                   borderRadius: '12px',
-                  padding: '14px',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))',
-                  gap: '10px'
+                  padding: '18px'
                 }}
               >
-                {PALETAS_COLEGIO.map((paleta) => {
-                  const activa = temaSeleccionadoId === paleta.id;
-                  const muestraColor =
-                    paleta.id === 'personalizado' ? colorActivoPreview : paleta.color;
-                  return (
-                    <button
-                      key={paleta.id}
-                      type="button"
-                      onClick={() => seleccionarPaleta(paleta)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px',
-                        padding: '9px 11px',
-                        borderRadius: '9px',
-                        border: activa ? `2px solid ${muestraColor}` : '1px solid #cbd5e1',
-                        background: activa ? temaPastel.colorBoton : '#ffffff',
-                        color: '#0f172a',
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        fontSize: '12px',
-                        fontWeight: activa ? '800' : '600'
-                      }}
-                    >
-                      <span
-                        style={{
-                          width: '18px',
-                          height: '18px',
-                          borderRadius: '999px',
-                          background: muestraColor,
-                          border: '1px solid rgba(15,23,42,0.25)',
-                          flexShrink: 0
-                        }}
-                      />
-                      <span>{paleta.nombre}</span>
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={() => setPasoSubModalTema('predeterminados')}
+                  style={{
+                    padding: '18px 16px',
+                    borderRadius: '12px',
+                    border: `1.5px solid ${colorActivoPreview}`,
+                    background: temaPastel.colorBoton,
+                    color: '#0f172a',
+                    fontWeight: '800',
+                    fontSize: '14px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: '6px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>Temas predeterminados</span>
+                  <span style={{ fontSize: '12px', fontWeight: '500', color: '#334155' }}>
+                    Paletas listas con tonos pastel suaves y barrita de tonos
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTemaSeleccionadoId('personalizado');
+                    setPasoSubModalTema('personalizados');
+                  }}
+                  style={{
+                    padding: '18px 16px',
+                    borderRadius: '12px',
+                    border: '1px solid #94a3b8',
+                    background: '#ffffff',
+                    color: '#0f172a',
+                    fontWeight: '800',
+                    fontSize: '14px',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'flex-start',
+                    gap: '6px',
+                    textAlign: 'left'
+                  }}
+                >
+                  <span>Temas personalizados</span>
+                  <span style={{ fontSize: '12px', fontWeight: '500', color: '#334155' }}>
+                    Ponle nombre y configura los 4 colores pastel
+                  </span>
+                </button>
               </div>
-            ) : (
-              <>
+            )}
+
+            {pasoSubModalTema === 'predeterminados' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
                 <div
                   style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                    gap: '12px',
                     background: temaPastel.colorRectangulos,
                     border: '1px solid #cbd5e1',
                     borderRadius: '12px',
-                    padding: '14px'
+                    padding: '14px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(185px, 1fr))',
+                    gap: '10px'
                   }}
                 >
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
-                    Color de fondo
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="color"
-                        value={temaPastel.colorFondo}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorFondo: e.target.value }))}
-                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
-                      />
-                      <input
-                        type="text"
-                        value={temaPastel.colorFondo}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorFondo: e.target.value }))}
-                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
-                      />
-                    </div>
-                  </label>
+                  {PALETAS_COLEGIO.filter((p) => p.id !== 'personalizado').map((paleta) => {
+                    const activa = temaSeleccionadoId === paleta.id;
+                    const tonosPaleta =
+                      Array.isArray(paleta.tonos) && paleta.tonos.length > 0
+                        ? paleta.tonos
+                        : [paleta.color];
+                    const colorPrincipal = tonosPaleta[0] || COLOR_PREDETERMINADO;
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
-                    Color de rectángulos
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="color"
-                        value={temaPastel.colorRectangulos}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorRectangulos: e.target.value }))}
-                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
-                      />
-                      <input
-                        type="text"
-                        value={temaPastel.colorRectangulos}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorRectangulos: e.target.value }))}
-                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
-                      />
-                    </div>
-                  </label>
+                    return (
+                      <button
+                        key={paleta.id}
+                        type="button"
+                        onClick={() => seleccionarPaleta(paleta)}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                          padding: '10px 12px',
+                          borderRadius: '10px',
+                          border: activa ? `2px solid ${colorPrincipal}` : '1px solid #cbd5e1',
+                          background: activa ? temaPastel.colorBoton : '#ffffff',
+                          color: '#0f172a',
+                          cursor: 'pointer',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                          <span style={{ fontSize: '12.5px', fontWeight: activa ? '800' : '700', color: '#0f172a' }}>
+                            {paleta.nombre}
+                          </span>
+                          {activa && (
+                            <span
+                              style={{
+                                fontSize: '10.5px',
+                                fontWeight: '800',
+                                color: colorPrincipal,
+                                background: '#ffffff',
+                                border: `1px solid ${colorPrincipal}`,
+                                borderRadius: '999px',
+                                padding: '1px 7px'
+                              }}
+                            >
+                              Activo
+                            </span>
+                          )}
+                        </div>
 
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
-                    Color de botón
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="color"
-                        value={temaPastel.colorBoton}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorBoton: e.target.value }))}
-                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
-                      />
-                      <input
-                        type="text"
-                        value={temaPastel.colorBoton}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorBoton: e.target.value }))}
-                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
-                      />
-                    </div>
-                  </label>
-
-                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
-                    Color de sidebar
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <input
-                        type="color"
-                        value={temaPastel.colorSidebar}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorSidebar: e.target.value }))}
-                        style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
-                      />
-                      <input
-                        type="text"
-                        value={temaPastel.colorSidebar}
-                        onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorSidebar: e.target.value }))}
-                        style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
-                      />
-                    </div>
-                  </label>
+                        <div
+                          style={{
+                            display: 'flex',
+                            width: '100%',
+                            height: '10px',
+                            borderRadius: '999px',
+                            overflow: 'hidden',
+                            border: '1px solid rgba(15, 23, 42, 0.14)'
+                          }}
+                        >
+                          {tonosPaleta.map((tono, idxTono) => (
+                            <span
+                              key={`${paleta.id}-tono-${idxTono}`}
+                              style={{ flex: 1, height: '100%', backgroundColor: tono }}
+                            />
+                          ))}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setPasoSubModalTema('paletas')}
-                    style={{
-                      padding: '8px 12px',
-                      borderRadius: '8px',
-                      border: '1px solid #cbd5e1',
-                      background: temaPastel.colorSidebar,
-                      color: '#0f172a',
-                      fontSize: '12.5px',
-                      fontWeight: '700',
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Ver paletas base
-                  </button>
-
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
                   <button
                     type="button"
                     disabled={guardandoApariencia}
@@ -1498,10 +1517,148 @@ export default function GestionUsuarios({
                     }}
                   >
                     <Save size={15} />
-                    {guardandoApariencia ? 'Guardando...' : 'Guardar Tema'}
+                    {guardandoApariencia ? 'Guardando...' : 'Guardar tema'}
                   </button>
                 </div>
-              </>
+              </div>
+            )}
+
+            {pasoSubModalTema === 'personalizados' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                <div
+                  style={{
+                    background: temaPastel.colorRectangulos,
+                    border: '1px solid #cbd5e1',
+                    borderRadius: '12px',
+                    padding: '14px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '14px'
+                  }}
+                >
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                    Nombre del tema
+                    <input
+                      type="text"
+                      value={nombreTemaPersonalizado}
+                      onChange={(e) => setNombreTemaPersonalizado(e.target.value)}
+                      placeholder="Ej: Primavera Institucional"
+                      style={{
+                        padding: '8px 10px',
+                        borderRadius: '8px',
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#0f172a',
+                        fontSize: '13px'
+                      }}
+                    />
+                  </label>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                      gap: '12px'
+                    }}
+                  >
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                      Color de fondo
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="color"
+                          value={temaPastel.colorFondo}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorFondo: e.target.value }))}
+                          style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                        />
+                        <input
+                          type="text"
+                          value={temaPastel.colorFondo}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorFondo: e.target.value }))}
+                          style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                        />
+                      </div>
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                      Color de rectángulos
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="color"
+                          value={temaPastel.colorRectangulos}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorRectangulos: e.target.value }))}
+                          style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                        />
+                        <input
+                          type="text"
+                          value={temaPastel.colorRectangulos}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorRectangulos: e.target.value }))}
+                          style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                        />
+                      </div>
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                      Color de botón
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="color"
+                          value={temaPastel.colorBoton}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorBoton: e.target.value }))}
+                          style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                        />
+                        <input
+                          type="text"
+                          value={temaPastel.colorBoton}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorBoton: e.target.value }))}
+                          style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                        />
+                      </div>
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>
+                      Color de sidebar
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <input
+                          type="color"
+                          value={temaPastel.colorSidebar}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorSidebar: e.target.value }))}
+                          style={{ width: '42px', height: '32px', border: 'none', background: 'transparent', cursor: 'pointer' }}
+                        />
+                        <input
+                          type="text"
+                          value={temaPastel.colorSidebar}
+                          onChange={(e) => setTemaPastel((prev) => ({ ...prev, colorSidebar: e.target.value }))}
+                          style={{ flex: 1, padding: '6px 8px', borderRadius: '7px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#0f172a', fontFamily: 'monospace', fontSize: '12px' }}
+                        />
+                      </div>
+                    </label>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                  <button
+                    type="button"
+                    disabled={guardandoApariencia}
+                    onClick={guardarAparienciaColegio}
+                    style={{
+                      padding: '9px 16px',
+                      borderRadius: '8px',
+                      border: `1px solid ${colorActivoPreview}`,
+                      background: temaPastel.colorBoton,
+                      color: '#0f172a',
+                      fontWeight: '800',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px'
+                    }}
+                  >
+                    <Save size={15} />
+                    {guardandoApariencia ? 'Guardando...' : 'Guardar tema'}
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>
