@@ -1047,9 +1047,40 @@ export default function App() {
 
   const manejarCambioDestinoEvaluacion = (valorSelect) => {
     if (!valorSelect) {
+      setAplicarTodosColegiosOrg(false);
+      setNivelNombreOrgDestino('');
       setConfig((prev) => ({ ...prev, cursoId: '', nivelId: '' }));
       return;
     }
+
+    if (valorSelect.startsWith('orgnivel:')) {
+      const nomNivelOrg = valorSelect.replace('orgnivel:', '');
+      const nivCoincidente = niveles.find(
+        (n) => String(n?.nombre || '').trim().toLowerCase() === nomNivelOrg.trim().toLowerCase()
+      );
+      const asigsNivel = obtenerAsignaturasPorNivel(nomNivelOrg);
+      const asigsDocente = parsearListaAsignaturas(profesor.asignatura);
+      const coincidencias = asigsNivel.filter((a) => asigsDocente.includes(a));
+
+      setAplicarTodosColegiosOrg(true);
+      setNivelNombreOrgDestino(nomNivelOrg);
+      setConfig((prev) => {
+        const asigActualValida = asigsNivel.includes(prev.asignatura);
+        const asigSugerida = asigActualValida
+          ? prev.asignatura
+          : coincidencias[0] || asigsDocente[0] || asigsNivel[0] || 'Matemática';
+        return {
+          ...prev,
+          cursoId: '',
+          nivelId: nivCoincidente ? nivCoincidente.id : '',
+          asignatura: asigSugerida
+        };
+      });
+      return;
+    }
+
+    setAplicarTodosColegiosOrg(false);
+    setNivelNombreOrgDestino('');
     let nuevoNivelId = '';
     let nuevoCursoId = '';
     if (valorSelect.startsWith('nivel:')) {
@@ -1079,11 +1110,13 @@ export default function App() {
     });
   };
 
-  const valorSelectDestino = config.cursoId
-    ? config.cursoId
-    : config.nivelId
-      ? `nivel:${config.nivelId}`
-      : '';
+  const valorSelectDestino = aplicarTodosColegiosOrg && nivelNombreOrgDestino
+    ? `orgnivel:${nivelNombreOrgDestino}`
+    : config.cursoId
+      ? config.cursoId
+      : config.nivelId
+        ? `nivel:${config.nivelId}`
+        : '';
 
   const toggleEximirEstudiante = async (rut) => {
     const rutNorm = rut.trim().toLowerCase();
@@ -1413,6 +1446,65 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
     const cursoObj = cursos.find((c) => c.id === config.cursoId);
     const nivelFinalId = cursoObj ? cursoObj.nivel_id : (config.nivelId || null);
 
+    if (!config.id && aplicarTodosColegiosOrg && esSuperAdminOrgOMega && colegiosOrganizacion.length > 0 && nivelNombreOrgDestino) {
+      try {
+        const idsColsOrg = colegiosOrganizacion.map((c) => c.id).filter(Boolean);
+        const { data: nivelesTodosCols } = await supabase
+          .from('niveles')
+          .select('id, nombre, colegio_id')
+          .in('colegio_id', idsColsOrg);
+
+        const mapaNivelPorColegio = new Map();
+        (nivelesTodosCols || []).forEach((nv) => {
+          if (String(nv?.nombre || '').trim().toLowerCase() === nivelNombreOrgDestino.trim().toLowerCase()) {
+            mapaNivelPorColegio.set(nv.colegio_id, nv.id);
+          }
+        });
+
+        const filasOrg = colegiosOrganizacion.map((colItem) => ({
+          titulo: config.tituloPrueba.trim(),
+          asignatura: config.asignatura,
+          curso_id: null,
+          nivel_id: mapaNivelPorColegio.get(colItem.id) || null,
+          colegio_id: colItem.id,
+          anio_escolar: anioEscolarActivo,
+          num_preguntas: Number(config.numPreguntas),
+          alternativas: config.alternativas,
+          nota_min: Number(config.notaMin),
+          nota_max: Number(config.notaMax),
+          nota_aprob: Number(config.notaAprob),
+          exigencia: Number(config.exigencia),
+          pauta: config.pauta,
+          eximidos: eximidosRuts,
+          compartida: Boolean(config.compartida),
+          pdf_prueba_url: config.pdfPruebaUrl || null,
+          pdf_prueba_nombre: config.pdfPruebaNombre || null,
+          docente_id: profesor.id,
+          docente_nombre: profesor.nombre
+        }));
+
+        const { error: errOrg } = await supabase.from('evaluaciones').insert(filasOrg);
+        if (errOrg) {
+          actualizarBarra(false);
+          alert('Error al crear evaluación en los colegios de la organización: ' + errOrg.message);
+          return;
+        }
+
+        setAplicarTodosColegiosOrg(false);
+        setNivelNombreOrgDestino('');
+        await cargarEvaluacionesNube(profesor, permisosActivos);
+        actualizarBarra(true, 'Evaluaciones creadas', 100, `Creada en ${filasOrg.length} colegio(s).`);
+        setTimeout(() => actualizarBarra(false), 800);
+        alert(`Evaluación "${config.tituloPrueba.trim()}" creada para ${nivelNombreOrgDestino} en ${filasOrg.length} colegio(s) de la organización.`);
+        setVistaActiva('inicio');
+        return;
+      } catch (errCatchOrg) {
+        actualizarBarra(false);
+        alert('Error al crear evaluación en la organización: ' + (errCatchOrg?.message || 'Error inesperado'));
+        return;
+      }
+    }
+
     const payload = {
       titulo: config.tituloPrueba.trim(),
       asignatura: config.asignatura,
@@ -1432,9 +1524,7 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
       pdf_prueba_url: config.pdfPruebaUrl || null,
       pdf_prueba_nombre: config.pdfPruebaNombre || null
     };
-
-    actualizarBarra(true, 'Guardando evaluación...', 25, 'Sincronizando configuración...');
-
+    
     if (config.id) {
       if (recalcularNotasExistentes) setRecalculando(true);
       try {
@@ -4089,6 +4179,15 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
                     style={{ width: '100%', padding: '10px', borderRadius: '8px', border: '1px solid #cbd5e1', boxSizing: 'border-box', fontWeight: '600' }}
                   >
                     <option value="">-- Seleccionar nivel o curso --</option>
+                    {esSuperAdminOrgOMega && colegiosOrganizacion.length > 1 && nombresNivelesOrganizacion.length > 0 && (
+                      <optgroup label={`Organización (${organizacionActual?.nombre || 'Red'}) — Todos los colegios`}>
+                        {nombresNivelesOrganizacion.map((nomNiv) => (
+                          <option key={`orgniv-${nomNiv}`} value={`orgnivel:${nomNiv}`}>
+                            Todos los colegios — Nivel {nomNiv} ({colegiosOrganizacion.length} colegios)
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                     <optgroup label="Aplicar a Nivel Completo (todos sus cursos)">
                       {niveles.map((n) => {
                         const cantCursos = cursos.filter((c) => c.nivel_id === n.id).length;
