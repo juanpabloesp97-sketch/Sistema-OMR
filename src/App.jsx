@@ -244,6 +244,50 @@ export default function App() {
     logo_hojas_url: null,
     logo_sidebar_url: null
   });
+  const [organizacionActual, setOrganizacionActual] = useState(null);
+  const [colegiosOrganizacion, setColegiosOrganizacion] = useState([]);
+
+  const seleccionarColegioEnApp = async (nuevoColegioId) => {
+    if (!nuevoColegioId || !supabase) return;
+    setCursoActivoId('');
+    setModoResultadosNivel(false);
+    const colInfo = await cargarDatosColegioNube(nuevoColegioId);
+    await cargarDocentesColegioNube(nuevoColegioId);
+
+    const rolActualNorm = String(profesor?.rol || '').toLowerCase().trim();
+    const esMultiCol = rolActualNorm === 'superadmin' || rolActualNorm === 'megaadmin';
+
+    if (esMultiCol && colegiosOrganizacion.length > 0) {
+      await cargarEstructuraOrganizacion(colegiosOrganizacion, anioEscolarActivo);
+    } else {
+      await cargarEstructuraEscolar(
+        profesor,
+        permisosActivos,
+        anioEscolarActivo,
+        nuevoColegioId
+      );
+    }
+
+    const { cursosVisibles, idsAula } = await cargarEstructuraEscolar(
+      profesor,
+      permisosActivos,
+      anioEscolarActivo,
+      nuevoColegioId
+    );
+    await cargarEvaluacionesNube(
+      profesor,
+      permisosActivos,
+      idsAula,
+      cursosVisibles,
+      anioEscolarActivo,
+      nuevoColegioId
+    );
+    setProfesor((prev) => ({
+      ...prev,
+      colegio_id: nuevoColegioId,
+      establecimiento: colInfo?.nombre || prev.establecimiento
+    }));
+  };
 
   const [profesor, setProfesor] = useState({
     id: null,
@@ -766,6 +810,29 @@ export default function App() {
       }
 
       const colInfo = await cargarDatosColegioNube(colegioIdUsuario);
+      const orgIdUsuario = perfilDB?.organizacion_id || user.user_metadata?.organizacion_id || colInfo?.organizacion_id || 'org-default';
+      const { data: orgsData } = await supabase
+        .from('organizaciones')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      const listaOrgs = Array.isArray(orgsData) ? orgsData : [];
+      const orgObj = listaOrgs.find((o) => o.id === orgIdUsuario) || {
+        id: orgIdUsuario,
+        nombre: orgIdUsuario === 'org-default' ? 'Organización Principal' : orgIdUsuario,
+        activa: true
+      };
+      setOrganizacionActual(orgObj);
+
+      const { data: colsOrgData } = await supabase
+        .from('colegios')
+        .select('*')
+        .order('created_at', { ascending: true });
+
+      const colsDeLaOrg = (Array.isArray(colsOrgData) ? colsOrgData : []).filter(
+        (c) => (c.organizacion_id || 'org-default') === orgIdUsuario
+      );
+      setColegiosOrganizacion(colsDeLaOrg);
       await cargarDocentesColegioNube(colegioIdUsuario);
 
       if (colInfo && colInfo.activo === false && !esAdminPrincipal) {
@@ -799,6 +866,7 @@ export default function App() {
       }
 
       setProfesor(perfilFinal);
+      setProfesor((prev) => ({ ...prev, organizacion_id: orgIdUsuario }));
       const permsUsuario = await cargarPermisosDeRol(rolFinal);
       const { vigente } = await cargarAniosEscolaresNube(colegioIdUsuario);
       setAnioEscolarActivo(vigente);
@@ -820,6 +888,11 @@ export default function App() {
         vigente,
         colegioIdUsuario
       );
+      const rolCheck = String(rolFinal || '').toLowerCase().trim();
+      if ((rolCheck === 'superadmin' || rolCheck === 'megaadmin') && colsDeLaOrg.length > 0) {
+        await cargarEstructuraOrganizacion(colsDeLaOrg, vigente);
+      }
+      
       actualizarBarra(true, 'Cargando evaluaciones...', 85, 'Sincronizando panel...');
       const { visibles } = await cargarEvaluacionesNube(
         perfilFinal,
@@ -1026,6 +1099,29 @@ export default function App() {
         .update({ eximidos: actualizada })
         .eq('id', config.id);
     }
+  };
+const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anioEscolarActivo) => {
+    if (!supabase || !Array.isArray(listaColsOrg) || listaColsOrg.length === 0) return;
+    const idsCols = listaColsOrg.map((c) => c.id).filter(Boolean);
+    if (idsCols.length === 0) return;
+
+    const [{ data: nivOrg }, { data: curOrg }] = await Promise.all([
+      supabase
+        .from('niveles')
+        .select('*')
+        .in('colegio_id', idsCols)
+        .order('orden', { ascending: true })
+        .order('nombre'),
+      supabase
+        .from('cursos')
+        .select('*')
+        .in('colegio_id', idsCols)
+        .eq('anio_escolar', anioFiltro)
+        .order('nombre')
+    ]);
+
+    if (Array.isArray(nivOrg)) setNiveles(nivOrg);
+    if (Array.isArray(curOrg)) setCursos(curOrg);
   };
 
   const cargarEstructuraEscolar = async (

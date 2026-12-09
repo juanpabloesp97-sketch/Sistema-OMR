@@ -5,7 +5,7 @@ import {
   BarChart3, Download, ArrowUpDown, ArrowUp, ArrowDown, X, FileText,
   CheckCircle2, XCircle, MinusCircle, SlidersHorizontal, ExternalLink,
   Search, Eye, Save, ZoomIn, Table, AlertTriangle, ArrowRight, ArrowLeft, Check,
-  Sparkles, FileCheck2, ChevronDown, ChevronRight
+  Sparkles, FileCheck2, ChevronDown, ChevronRight, Building2
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
@@ -36,11 +36,16 @@ export default function AnalisisPanel({
   puedeRevisarIa,
   puedeRevisarDudas,
   puedeEditarRespuestas,
-  esVistaNivelCompleto = false
+  esVistaNivelCompleto = false,
+  colegiosComparativa = [],
+  organizacionNombre = '',
+  onSeleccionarColegio
 }) {
   const permitirRevisarIa = puedeRevisarIa !== undefined ? Boolean(puedeRevisarIa) : Boolean(puedeEditar);
   const permitirRevisarDudas = puedeRevisarDudas !== undefined ? Boolean(puedeRevisarDudas) : Boolean(puedeEditar);
   const permitirEditarRespuestas = puedeEditarRespuestas !== undefined ? Boolean(puedeEditarRespuestas) : Boolean(puedeEditar);
+
+  const [colegioFiltro, setColegioFiltro] = useState('TODOS');
 
   const [cortes, setCortes] = useState({
     muyBueno: 85,
@@ -51,6 +56,7 @@ export default function AnalisisPanel({
   const [mostrarConfigCortes, setMostrarConfigCortes] = useState(false);
 
   const [seccionesAbiertas, setSeccionesAbiertas] = useState({
+    colegios: true,
     oa: false,
     grupos: false,
     preguntas: false,
@@ -96,16 +102,83 @@ export default function AnalisisPanel({
   const [ordenTabla, setOrdenTabla] = useState({ col: 'nombre', dir: 'asc' });
   const [ordenItems, setOrdenItems] = useState('numero');
 
-  const totalAlumnos = resultados.length;
+  const colegiosDisponibles = useMemo(() => {
+    const mapa = new Map();
+    if (Array.isArray(colegiosComparativa)) {
+      colegiosComparativa.forEach((c) => {
+        if (c && c.id) {
+          mapa.set(c.id, c.nombre || c.id);
+        }
+      });
+    }
+    (resultados || []).forEach((r) => {
+      const colId = r.colegio_id || r.colegioId || '';
+      const colNom = r.colegio_nombre || r.colegio || colId;
+      if (colId || colNom) {
+        const clave = colId || colNom;
+        if (!mapa.has(clave)) {
+          mapa.set(clave, colNom);
+        }
+      }
+    });
+    return Array.from(mapa.entries()).map(([id, nombre]) => ({ id, nombre }));
+  }, [colegiosComparativa, resultados]);
+
+  const mostrarComparativoColegios = colegiosDisponibles.length > 1;
+
+  const resultadosEfectivos = useMemo(() => {
+    if (!mostrarComparativoColegios || colegioFiltro === 'TODOS') return resultados;
+    return resultados.filter((r) => {
+      const rId = r.colegio_id || r.colegioId || '';
+      const rNom = r.colegio_nombre || r.colegio || '';
+      return rId === colegioFiltro || rNom === colegioFiltro;
+    });
+  }, [resultados, mostrarComparativoColegios, colegioFiltro]);
+
+  const totalAlumnos = resultadosEfectivos.length;
   const numPreguntas = Number(config.numPreguntas || 30);
   const notaAprob = Number(config.notaAprob || 4.0);
   const opciones = (config.alternativas || 'ABCD').split('');
   const pauta = config.pauta || {};
 
   const modalAlumno = useMemo(
-    () => (modalAlumnoId ? resultados.find((r) => r.id === modalAlumnoId) || null : null),
-    [resultados, modalAlumnoId]
+    () => (modalAlumnoId ? resultadosEfectivos.find((r) => r.id === modalAlumnoId) || null : null),
+    [resultadosEfectivos, modalAlumnoId]
   );
+
+  const comparativoColegiosStats = useMemo(() => {
+    if (!mostrarComparativoColegios) return [];
+    return colegiosDisponibles
+      .map((col) => {
+        const filas = resultados.filter((r) => {
+          const rId = r.colegio_id || r.colegioId || '';
+          const rNom = r.colegio_nombre || r.colegio || '';
+          return rId === col.id || rNom === col.nombre || rId === col.nombre;
+        });
+        if (filas.length === 0) {
+          return {
+            id: col.id,
+            nombre: col.nombre,
+            cantidad: 0,
+            promedioNota: '0.0',
+            promedioLogro: 0,
+            aprobacion: 0
+          };
+        }
+        const sumaNotas = filas.reduce((acc, r) => acc + Number(r.nota || 1.0), 0);
+        const sumaLogro = filas.reduce((acc, r) => acc + Number(r.porcentaje || 0), 0);
+        const aprobados = filas.filter((r) => Number(r.nota || 1.0) >= notaAprob).length;
+        return {
+          id: col.id,
+          nombre: col.nombre,
+          cantidad: filas.length,
+          promedioNota: (sumaNotas / filas.length).toFixed(1),
+          promedioLogro: Math.round(sumaLogro / filas.length),
+          aprobacion: Math.round((aprobados / filas.length) * 100)
+        };
+      })
+      .sort((a, b) => Number(b.promedioLogro) - Number(a.promedioLogro));
+  }, [mostrarComparativoColegios, colegiosDisponibles, resultados, notaAprob]);
 
   const obtenerTipoItem = (item) => {
     if (typeof item === 'object' && item !== null && item.tipo) {
@@ -196,7 +269,7 @@ export default function AnalisisPanel({
 
   const pendientesDoblesYBlancas = useMemo(() => {
     const lista = [];
-    resultados.forEach((alumno) => {
+    resultadosEfectivos.forEach((alumno) => {
       const respMap = alumno.respuestas || {};
       const revisadasArr = Array.isArray(respMap._revisadas) ? respMap._revisadas : [];
       const revisadasSet = new Set(revisadasArr.map(Number));
@@ -220,11 +293,11 @@ export default function AnalisisPanel({
       }
     });
     return lista;
-  }, [resultados, numPreguntas, pauta]);
+  }, [resultadosEfectivos, numPreguntas, pauta]);
 
   const pendientesRevisionIA = useMemo(() => {
     const lista = [];
-    resultados.forEach((alumno) => {
+    resultadosEfectivos.forEach((alumno) => {
       const respMap = alumno.respuestas || {};
       const iaMap = respMap._ia || {};
 
@@ -247,7 +320,7 @@ export default function AnalisisPanel({
       }
     });
     return lista;
-  }, [resultados, numPreguntas, pauta]);
+  }, [resultadosEfectivos, numPreguntas, pauta]);
 
   const dudaActiva = pendientesDoblesYBlancas[0] || null;
   const revisionIaActiva = pendientesRevisionIA[0] || null;
@@ -367,16 +440,16 @@ export default function AnalisisPanel({
   };
 
   const promedioNota = totalAlumnos > 0
-    ? (resultados.reduce((acc, r) => acc + Number(r.nota || 1.0), 0) / totalAlumnos).toFixed(1)
+    ? (resultadosEfectivos.reduce((acc, r) => acc + Number(r.nota || 1.0), 0) / totalAlumnos).toFixed(1)
     : '0.0';
 
   const promedioLogro = totalAlumnos > 0
-    ? Math.round(resultados.reduce((acc, r) => acc + Number(r.porcentaje || 0), 0) / totalAlumnos)
+    ? Math.round(resultadosEfectivos.reduce((acc, r) => acc + Number(r.porcentaje || 0), 0) / totalAlumnos)
     : 0;
 
   const cursosUnicos = useMemo(() => {
     const setCursos = new Set();
-    resultados.forEach((r) => {
+    resultadosEfectivos.forEach((r) => {
       const c = (r.curso || '').trim();
       if (c) setCursos.add(c);
     });
@@ -386,7 +459,7 @@ export default function AnalisisPanel({
         nombre,
         corto: abreviarCurso(nombre)
       }));
-  }, [resultados]);
+  }, [resultadosEfectivos]);
 
   const mostrarBarrasMultiplesPorCurso = esVistaNivelCompleto && cursosUnicos.length > 1;
 
@@ -400,12 +473,12 @@ export default function AnalisisPanel({
     ];
 
     return definiciones.map((def) => {
-      const estudiantesGrupo = resultados
+      const estudiantesGrupo = resultadosEfectivos
         .filter((r) => clasificarDesempeno(r.porcentaje).id === def.id)
         .sort((a, b) => a.nombre.localeCompare(b.nombre));
 
       const porCurso = cursosUnicos.map((cObj) => {
-        const totalDelCurso = resultados.filter((r) => (r.curso || '').trim() === cObj.nombre).length;
+        const totalDelCurso = resultadosEfectivos.filter((r) => (r.curso || '').trim() === cObj.nombre).length;
         const estDelCursoEnGrupo = estudiantesGrupo.filter((r) => (r.curso || '').trim() === cObj.nombre);
         const pctCurso = totalDelCurso > 0 ? Math.round((estDelCursoEnGrupo.length / totalDelCurso) * 100) : 0;
         return {
@@ -424,7 +497,7 @@ export default function AnalisisPanel({
         porCurso
       };
     });
-  }, [resultados, cortes, cursosUnicos]);
+  }, [resultadosEfectivos, cortes, cursosUnicos]);
 
   const maxAlumnosGrupo = Math.max(1, ...gruposDesempeno.map((g) => g.estudiantes.length));
   const maxAlumnosGrupoPorCurso = Math.max(
@@ -457,7 +530,7 @@ export default function AnalisisPanel({
         mapaCursoItem[cObj.nombre] = { sumaPts: 0, totalAlumnosCurso: 0, aciertosCurso: 0 };
       });
 
-      resultados.forEach((r) => {
+      resultadosEfectivos.forEach((r) => {
         const resp = (r.respuestas && r.respuestas[p]) || '';
         const cursoAl = (r.curso || '').trim();
         if (cursoAl && mapaCursoItem[cursoAl]) {
@@ -570,7 +643,7 @@ export default function AnalisisPanel({
     }));
 
     return { listaOAs: oasCalculados, analisisPreguntas: preguntasArr };
-  }, [resultados, numPreguntas, pauta, opciones, totalAlumnos, cortes, cursosUnicos]);
+  }, [resultadosEfectivos, numPreguntas, pauta, opciones, totalAlumnos, cortes, cursosUnicos]);
 
   const preguntasOrdenadas = useMemo(() => {
     const copia = [...analisisPreguntas];
@@ -588,12 +661,12 @@ export default function AnalisisPanel({
   }, [analisisPreguntas]);
 
   const alumnosTableroOrdenados = useMemo(() => {
-    return [...resultados].sort((a, b) => {
+    return [...resultadosEfectivos].sort((a, b) => {
       const diffPct = Number(b.porcentaje || 0) - Number(a.porcentaje || 0);
       if (diffPct !== 0) return diffPct;
       return a.nombre.localeCompare(b.nombre);
     });
-  }, [resultados]);
+  }, [resultadosEfectivos]);
 
   const calcularLogroAlumnoEnOA = (alumno, oaObj, mapaRespuestasOverride = null) => {
     const mapa = mapaRespuestasOverride || alumno.respuestas || {};
@@ -618,16 +691,18 @@ export default function AnalisisPanel({
   };
 
   const alumnosFiltradosYOrdenados = useMemo(() => {
-    return resultados
+    return resultadosEfectivos
       .filter((r) =>
         r.nombre.toLowerCase().includes(busqueda.toLowerCase()) ||
         r.rut.toLowerCase().includes(busqueda.toLowerCase()) ||
-        (r.curso || '').toLowerCase().includes(busqueda.toLowerCase())
+        (r.curso || '').toLowerCase().includes(busqueda.toLowerCase()) ||
+        (r.colegio_nombre || r.colegio || '').toLowerCase().includes(busqueda.toLowerCase())
       )
       .sort((a, b) => {
         let cmp = 0;
         if (ordenTabla.col === 'nombre') cmp = a.nombre.localeCompare(b.nombre);
         else if (ordenTabla.col === 'curso') cmp = (a.curso || '').localeCompare(b.curso || '');
+        else if (ordenTabla.col === 'colegio') cmp = (a.colegio_nombre || a.colegio || '').localeCompare(b.colegio_nombre || b.colegio || '');
         else if (ordenTabla.col === 'puntaje') cmp = Number(a.puntaje) - Number(b.puntaje);
         else if (ordenTabla.col === 'porcentaje') cmp = Number(a.porcentaje) - Number(b.porcentaje);
         else if (ordenTabla.col === 'nota') cmp = Number(a.nota) - Number(b.nota);
@@ -640,7 +715,7 @@ export default function AnalisisPanel({
         }
         return ordenTabla.dir === 'asc' ? cmp : -cmp;
       });
-  }, [resultados, busqueda, ordenTabla, listaOAs]);
+  }, [resultadosEfectivos, busqueda, ordenTabla, listaOAs]);
 
   const manejarSubirPdfPrueba = (e) => {
     const file = e.target.files[0];
@@ -696,7 +771,7 @@ export default function AnalisisPanel({
   };
 
   const exportarExcel = () => {
-    if (resultados.length === 0) return;
+    if (resultadosEfectivos.length === 0) return;
 
     const hojaAlumnos = alumnosFiltradosYOrdenados.map((r) => {
       const des = clasificarDesempeno(r.porcentaje);
@@ -704,6 +779,7 @@ export default function AnalisisPanel({
         Estudiante: r.nombre,
         RUT: r.rut,
         Curso: r.curso || '-',
+        ...(mostrarComparativoColegios ? { Colegio: r.colegio_nombre || r.colegio || r.colegio_id || '-' } : {}),
         Puntaje: `${r.puntaje}/${r.total}`,
         '% Logro': Number(r.porcentaje),
         Nota: Number(r.nota).toFixed(1),
@@ -748,15 +824,27 @@ export default function AnalisisPanel({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hojaAlumnos), 'Nomina_Resultados');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hojaItems), 'Logro_Por_Pregunta');
+
+    if (mostrarComparativoColegios && comparativoColegiosStats.length > 0) {
+      const hojaColegios = comparativoColegiosStats.map((c) => ({
+        Colegio: c.nombre,
+        Evaluados: c.cantidad,
+        'Promedio Nota': Number(c.promedioNota),
+        '% Logro': c.promedioLogro,
+        '% Aprobación': c.aprobacion
+      }));
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(hojaColegios), 'Comparativo_Colegios');
+    }
+
     XLSX.writeFile(wb, `Reporte_${(config.tituloPrueba || 'Evaluacion').replace(/\s+/g, '_')}.xlsx`);
   };
 
   const descargarInformeTecnicoUTP = () => {
-    if (resultados.length === 0) return;
+    if (resultadosEfectivos.length === 0) return;
 
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
     const fechaHoy = new Date().toLocaleDateString('es-CL');
-    const notasArr = resultados.map((r) => Number(r.nota || 1.0));
+    const notasArr = resultadosEfectivos.map((r) => Number(r.nota || 1.0));
     const aprobadosCount = notasArr.filter((n) => n >= notaAprob).length;
     const tasaAprobacion = totalAlumnos > 0 ? Math.round((aprobadosCount / totalAlumnos) * 100) : 0;
 
@@ -1111,7 +1199,7 @@ export default function AnalisisPanel({
     doc.save(`Informe_Graficos_UTP_${(config.tituloPrueba || 'Evaluacion').replace(/\s+/g, '_')}.pdf`);
   };
 
-  if (totalAlumnos === 0) {
+  if (resultados.length === 0) {
     return (
       <div style={{ background: '#ffffff', padding: '44px 24px', borderRadius: '14px', border: '1px solid #e2e8f0', textAlign: 'center' }}>
         <BarChart3 size={44} color="#94a3b8" style={{ marginBottom: '12px' }} />
@@ -1161,11 +1249,37 @@ export default function AnalisisPanel({
               {config.tituloPrueba || 'Evaluación'}
             </h2>
             <p style={{ margin: '4px 0 0 0', fontSize: '13.5px', color: '#64748b' }}>
-              Consolidado General — <strong>{totalAlumnos} alumnos evaluados</strong> &nbsp;|&nbsp; Exigencia: <strong>{config.exigencia || 60}%</strong> &nbsp;|&nbsp; Escala: <strong>{Number(config.notaMin || 1).toFixed(1)} - {Number(config.notaMax || 7).toFixed(1)}</strong>
+              {mostrarComparativoColegios && colegioFiltro === 'TODOS'
+                ? `Consolidado Organización${organizacionNombre ? ` (${organizacionNombre})` : ''}`
+                : 'Consolidado General'} — <strong>{totalAlumnos} alumnos evaluados</strong> &nbsp;|&nbsp; Exigencia: <strong>{config.exigencia || 60}%</strong> &nbsp;|&nbsp; Escala: <strong>{Number(config.notaMin || 1).toFixed(1)} - {Number(config.notaMax || 7).toFixed(1)}</strong>
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+            {mostrarComparativoColegios && (
+              <select
+                value={colegioFiltro}
+                onChange={(e) => setColegioFiltro(e.target.value)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #93c5fd',
+                  background: '#eff6ff',
+                  color: '#1e3a8a',
+                  fontSize: '12.5px',
+                  fontWeight: '700',
+                  cursor: 'pointer'
+                }}
+              >
+                <option value="TODOS">Todos los colegios ({colegiosDisponibles.length})</option>
+                {colegiosDisponibles.map((col) => (
+                  <option key={col.id} value={col.id}>
+                    {col.nombre}
+                  </option>
+                ))}
+              </select>
+            )}
+
             {permitirRevisarIa && pendientesRevisionIA.length > 0 && (
               <button
                 type="button"
@@ -1348,6 +1462,77 @@ export default function AnalisisPanel({
           </div>
         </div>
       </div>
+
+      {mostrarComparativoColegios && (
+        <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
+          <button
+            type="button"
+            onClick={() => toggleSeccion('colegios')}
+            style={estiloCabeceraDesplegable}
+          >
+            <div>
+              <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                <Building2 size={17} style={{ color: 'var(--color-colegio, #1e3a8a)' }} />
+                Comparativo entre Colegios {organizacionNombre ? `— ${organizacionNombre}` : ''}
+              </h3>
+              <p style={{ margin: '3px 0 0 0', fontSize: '12.5px', color: '#64748b' }}>
+                {comparativoColegiosStats.length} establecimiento(s) comparados • Haz clic en un colegio para filtrar o cambiar contexto
+              </p>
+            </div>
+            <span style={{ background: '#eff6ff', color: '#1d4ed8', padding: '6px 10px', borderRadius: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '12px', fontWeight: '700' }}>
+              {seccionesAbiertas.colegios ? <ChevronDown size={18} /> : <ChevronRight size={18} />}
+              {seccionesAbiertas.colegios ? 'Ocultar' : 'Desplegar'}
+            </span>
+          </button>
+
+          {seccionesAbiertas.colegios && (
+            <div style={{ marginTop: '18px', borderTop: '1px solid #e2e8f0', paddingTop: '18px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              {comparativoColegiosStats.map((col) => {
+                const seleccionado = colegioFiltro === col.id;
+                const colorBarra = col.promedioLogro >= cortes.bueno ? '#16a34a' : col.promedioLogro >= cortes.aceptable ? '#2563eb' : '#f59e0b';
+                return (
+                  <div
+                    key={col.id}
+                    onClick={() => {
+                      setColegioFiltro((prev) => (prev === col.id ? 'TODOS' : col.id));
+                      if (typeof onSeleccionarColegio === 'function') {
+                        onSeleccionarColegio(col.id);
+                      }
+                    }}
+                    style={{
+                      padding: '12px 14px',
+                      borderRadius: '10px',
+                      border: seleccionado ? '1.5px solid var(--color-colegio, #1e3a8a)' : '1px solid #e2e8f0',
+                      background: seleccionado ? '#eff6ff' : '#f8fafc',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', fontSize: '13.5px', marginBottom: '6px' }}>
+                      <strong>
+                        {col.nombre} <span style={{ color: '#64748b', fontWeight: '500' }}>({col.cantidad} evaluados)</span>
+                      </strong>
+                      <span>
+                        Promedio: <strong>{col.promedioNota}</strong> | Logro: <strong>{col.promedioLogro}%</strong> | Aprobación: <strong>{col.aprobacion}%</strong>
+                      </span>
+                    </div>
+                    <div style={{ width: '100%', height: '12px', background: '#e2e8f0', borderRadius: '999px', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${Math.max(0, Math.min(100, col.promedioLogro))}%`,
+                          height: '100%',
+                          background: colorBarra,
+                          borderRadius: '999px',
+                          transition: 'width 0.25s ease'
+                        }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <div style={{ background: '#ffffff', padding: '20px 24px', borderRadius: '14px', border: '1px solid #e2e8f0' }}>
         <button
@@ -1833,6 +2018,11 @@ export default function AnalisisPanel({
                     <th onClick={() => toggleOrdenTabla('curso')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>CURSO <IconoOrden col="curso" /></div>
                     </th>
+                    {mostrarComparativoColegios && (
+                      <th onClick={() => toggleOrdenTabla('colegio')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>COLEGIO <IconoOrden col="colegio" /></div>
+                      </th>
+                    )}
                     <th onClick={() => toggleOrdenTabla('puntaje')} style={{ padding: '10px', textAlign: 'center', cursor: 'pointer' }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>PUNTAJE <IconoOrden col="puntaje" /></div>
                     </th>
@@ -1885,6 +2075,11 @@ export default function AnalisisPanel({
                           </button>
                         </td>
                         <td style={{ padding: '10px', textAlign: 'center', color: '#475569' }}>{al.curso || '-'}</td>
+                        {mostrarComparativoColegios && (
+                          <td style={{ padding: '10px', textAlign: 'center', color: '#334155', fontSize: '12.5px' }}>
+                            {al.colegio_nombre || al.colegio || al.colegio_id || '-'}
+                          </td>
+                        )}
                         <td style={{ padding: '10px', textAlign: 'center', fontWeight: '600' }}>{al.puntaje}/{al.total}</td>
                         <td style={{ padding: '10px', textAlign: 'center', fontWeight: '700' }}>{Number(al.porcentaje).toFixed(1)}%</td>
                         <td style={{ padding: '10px', textAlign: 'center', fontWeight: '800', fontSize: '14.5px', color: notaNum >= notaAprob ? '#16a34a' : '#dc2626' }}>

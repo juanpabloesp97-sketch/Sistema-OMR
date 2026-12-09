@@ -173,12 +173,14 @@ export default function GestionUsuarios({
   onRecargarColegio
 }) {
   const rangoActual = obtenerRangoRol(perfilActual?.rol);
-  const esSuperAdminGlobal =
+  const esMegaAdminGlobal =
     perfilActual?.email?.toLowerCase().trim() === 'juan.pabloesp97@gmail.com' ||
-    rangoActual >= 6;
+    rangoActual >= 7;
+  const esSuperAdminRed = rangoActual >= 6;
+  const puedeGestionarOrganizaciones = esSuperAdminRed;
 
   const [pestanasAbiertas, setPestanasAbiertas] = useState({
-    global: false,
+    global: true,
     apariencia: false,
     permisos: false,
     crear: true,
@@ -188,6 +190,16 @@ export default function GestionUsuarios({
   const togglePestana = (clave) => {
     setPestanasAbiertas((prev) => ({ ...prev, [clave]: !prev[clave] }));
   };
+
+  const [organizacionesLista, setOrganizacionesLista] = useState([]);
+  const [organizacionActivaId, setOrganizacionActivaId] = useState(
+    perfilActual?.organizacion_id || 'org-default'
+  );
+  const [nuevaOrgId, setNuevaOrgId] = useState('');
+  const [nuevaOrgNombre, setNuevaOrgNombre] = useState('');
+  const [creandoOrg, setCreandoOrg] = useState(false);
+  const [nombreOrgEdicion, setNombreOrgEdicion] = useState('');
+  const [guardandoNombreOrg, setGuardandoNombreOrg] = useState(false);
 
   const [colegiosLista, setColegiosLista] = useState([]);
   const [colegioGestionId, setColegioGestionId] = useState(
@@ -255,6 +267,12 @@ export default function GestionUsuarios({
     setColegioGestionId(perfilActual?.colegio_id || 'default');
   }, [perfilActual?.colegio_id]);
 
+  useEffect(() => {
+    if (perfilActual?.organizacion_id && !esMegaAdminGlobal) {
+      setOrganizacionActivaId(perfilActual.organizacion_id);
+    }
+  }, [perfilActual?.organizacion_id, esMegaAdminGlobal]);
+
   const sincronizarEstadoApariencia = useCallback((colObj) => {
     const temaId = colObj?.tema_id || 'azul_institucional';
     const colorNorm = normalizarColorHex(colObj?.color_primario, COLOR_PREDETERMINADO);
@@ -280,104 +298,246 @@ export default function GestionUsuarios({
     });
   }, []);
 
-  const cargarTodo = useCallback(async (targetColegioId = colegioGestionId) => {
-    if (!supabase) return;
-    setCargandoLista(true);
-    try {
-      let colObjetivo = null;
+  const cargarTodo = useCallback(
+    async (targetColegioId = colegioGestionId, targetOrgId = organizacionActivaId) => {
+      if (!supabase) return;
+      setCargandoLista(true);
+      try {
+        let colObjetivo = null;
+        let orgSeleccionadaId = targetOrgId || 'org-default';
 
-      if (esSuperAdminGlobal) {
-        const { data: cols } = await supabase
-          .from('colegios')
-          .select('*')
-          .order('created_at', { ascending: true });
-        if (cols) {
-          setColegiosLista(cols);
-          colObjetivo = cols.find((c) => c.id === targetColegioId) || null;
+        if (puedeGestionarOrganizaciones) {
+          const { data: orgs } = await supabase
+            .from('organizaciones')
+            .select('*')
+            .order('created_at', { ascending: true });
+
+          let listaOrgs = Array.isArray(orgs) ? orgs : [];
+          if (!esMegaAdminGlobal && perfilActual?.organizacion_id) {
+            listaOrgs = listaOrgs.filter((o) => o.id === perfilActual.organizacion_id);
+          }
+
+          if (listaOrgs.length > 0) {
+            setOrganizacionesLista(listaOrgs);
+            if (!listaOrgs.some((o) => o.id === orgSeleccionadaId)) {
+              orgSeleccionadaId = listaOrgs[0].id;
+              setOrganizacionActivaId(orgSeleccionadaId);
+            }
+          } else {
+            const fallbackOrg = {
+              id: orgSeleccionadaId,
+              nombre: orgSeleccionadaId === 'org-default' ? 'Organización Principal' : orgSeleccionadaId,
+              activa: true
+            };
+            setOrganizacionesLista([fallbackOrg]);
+          }
+
+          const { data: cols } = await supabase
+            .from('colegios')
+            .select('*')
+            .order('created_at', { ascending: true });
+
+          const todosCols = Array.isArray(cols) ? cols : [];
+          const colsDeOrg = todosCols.filter(
+            (c) => (c.organizacion_id || 'org-default') === orgSeleccionadaId
+          );
+
+          setColegiosLista(colsDeOrg);
+
+          let colResuelto = colsDeOrg.find((c) => c.id === targetColegioId) || null;
+          if (!colResuelto && colsDeOrg.length > 0) {
+            colResuelto = colsDeOrg[0];
+            if (colResuelto.id !== targetColegioId) {
+              setColegioGestionId(colResuelto.id);
+            }
+          }
+          colObjetivo = colResuelto || todosCols.find((c) => c.id === targetColegioId) || null;
+
+          if (esMegaAdminGlobal) {
+            setCargandoTickets(true);
+            const { data: tks } = await supabase
+              .from('soporte_tickets')
+              .select('*')
+              .order('created_at', { ascending: false })
+              .limit(30);
+            if (tks) setTicketsSoporte(tks);
+            setCargandoTickets(false);
+          }
         }
 
-        setCargandoTickets(true);
-        const { data: tks } = await supabase
-          .from('soporte_tickets')
-          .select('*')
-          .order('created_at', { ascending: false })
-          .limit(30);
-        if (tks) setTicketsSoporte(tks);
-        setCargandoTickets(false);
+        const idColegioConsulta = colObjetivo?.id || targetColegioId;
+
+        if (!colObjetivo) {
+          const { data: colSingle } = await supabase
+            .from('colegios')
+            .select('*')
+            .eq('id', idColegioConsulta)
+            .maybeSingle();
+          colObjetivo = colSingle || (colegioActual?.id === idColegioConsulta ? colegioActual : null);
+        }
+
+        sincronizarEstadoApariencia(colObjetivo);
+
+        const [
+          { data: users, error: errUsers },
+          { data: niv },
+          { data: cur },
+          { data: asig },
+          { data: permsDB }
+        ] = await Promise.all([
+          supabase
+            .from('perfiles')
+            .select('*')
+            .eq('colegio_id', idColegioConsulta)
+            .order('nombre'),
+          supabase
+            .from('niveles')
+            .select('*')
+            .eq('colegio_id', idColegioConsulta)
+            .order('orden', { ascending: true }),
+          supabase
+            .from('cursos')
+            .select('*')
+            .eq('colegio_id', idColegioConsulta)
+            .order('nombre'),
+          supabase
+            .from('docente_cursos')
+            .select('*')
+            .eq('colegio_id', idColegioConsulta),
+          supabase
+            .from('roles_permisos')
+            .select('*')
+            .eq('colegio_id', idColegioConsulta)
+        ]);
+
+        if (errUsers) {
+          console.error('Error cargando perfiles:', errUsers);
+        } else if (users) {
+          setListaUsuarios(users);
+        }
+
+        if (niv) setNiveles(niv);
+        if (cur) setCursos(cur);
+        if (asig) setAsignaciones(asig);
+
+        if (Array.isArray(permsDB) && permsDB.length > 0) {
+          const parcial = {};
+          permsDB.forEach((row) => {
+            if (row?.rol && row?.permisos) {
+              parcial[row.rol] = row.permisos;
+            }
+          });
+          setMatrizPermisos(normalizarMatrizPermisos(parcial));
+        } else {
+          setMatrizPermisos(normalizarMatrizPermisos(MATRIZ_DEFECTO));
+        }
+      } finally {
+        setCargandoLista(false);
       }
-
-      if (!colObjetivo) {
-        const { data: colSingle } = await supabase
-          .from('colegios')
-          .select('*')
-          .eq('id', targetColegioId)
-          .maybeSingle();
-        colObjetivo = colSingle || (colegioActual?.id === targetColegioId ? colegioActual : null);
-      }
-
-      sincronizarEstadoApariencia(colObjetivo);
-
-      const [
-        { data: users, error: errUsers },
-        { data: niv },
-        { data: cur },
-        { data: asig },
-        { data: permsDB }
-      ] = await Promise.all([
-        supabase
-          .from('perfiles')
-          .select('*')
-          .eq('colegio_id', targetColegioId)
-          .order('nombre'),
-        supabase
-          .from('niveles')
-          .select('*')
-          .eq('colegio_id', targetColegioId)
-          .order('orden', { ascending: true }),
-        supabase
-          .from('cursos')
-          .select('*')
-          .eq('colegio_id', targetColegioId)
-          .order('nombre'),
-        supabase
-          .from('docente_cursos')
-          .select('*')
-          .eq('colegio_id', targetColegioId),
-        supabase
-          .from('roles_permisos')
-          .select('*')
-          .eq('colegio_id', targetColegioId)
-      ]);
-
-      if (errUsers) {
-        console.error('Error cargando perfiles:', errUsers);
-      } else if (users) {
-        setListaUsuarios(users);
-      }
-
-      if (niv) setNiveles(niv);
-      if (cur) setCursos(cur);
-      if (asig) setAsignaciones(asig);
-
-      if (Array.isArray(permsDB) && permsDB.length > 0) {
-        const parcial = {};
-        permsDB.forEach((row) => {
-          if (row?.rol && row?.permisos) {
-            parcial[row.rol] = row.permisos;
-          }
-        });
-        setMatrizPermisos(normalizarMatrizPermisos(parcial));
-      } else {
-        setMatrizPermisos(normalizarMatrizPermisos(MATRIZ_DEFECTO));
-      }
-    } finally {
-      setCargandoLista(false);
-    }
-  }, [colegioGestionId, esSuperAdminGlobal, colegioActual, sincronizarEstadoApariencia]);
+    },
+    [
+      colegioGestionId,
+      organizacionActivaId,
+      puedeGestionarOrganizaciones,
+      esMegaAdminGlobal,
+      perfilActual?.organizacion_id,
+      colegioActual,
+      sincronizarEstadoApariencia
+    ]
+  );
 
   useEffect(() => {
-    cargarTodo(colegioGestionId);
-  }, [colegioGestionId, cargarTodo]);
+    cargarTodo(colegioGestionId, organizacionActivaId);
+  }, [colegioGestionId, organizacionActivaId, cargarTodo]);
+
+  const organizacionActivaObj =
+    organizacionesLista.find((o) => o.id === organizacionActivaId) || {
+      id: organizacionActivaId || 'org-default',
+      nombre:
+        organizacionActivaId === 'org-default'
+          ? 'Organización Principal'
+          : organizacionActivaId || 'Organización',
+      activa: true
+    };
+
+  useEffect(() => {
+    setNombreOrgEdicion(organizacionActivaObj.nombre || '');
+  }, [organizacionActivaObj.id, organizacionActivaObj.nombre]);
+
+  const crearNuevaOrganizacion = async (e) => {
+    e.preventDefault();
+    if (!puedeGestionarOrganizaciones || !supabase) return;
+
+    const nombreLimpio = nuevaOrgNombre.trim();
+    if (!nombreLimpio) {
+      alert('Escribe el nombre de la organización (fundación, corporación o red).');
+      return;
+    }
+
+    const baseId = (nuevaOrgId.trim() || nombreLimpio)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9_-]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '');
+
+    if (!baseId) {
+      alert('Ingresa un identificador válido para la organización.');
+      return;
+    }
+
+    setCreandoOrg(true);
+    try {
+      const { error } = await supabase.from('organizaciones').insert({
+        id: baseId,
+        nombre: nombreLimpio,
+        activa: true
+      });
+
+      if (error) {
+        alert('Error al crear organización: ' + error.message);
+        return;
+      }
+
+      setNuevaOrgId('');
+      setNuevaOrgNombre('');
+      setOrganizacionActivaId(baseId);
+      await cargarTodo(colegioGestionId, baseId);
+      alert(`Organización "${nombreLimpio}" creada correctamente.`);
+    } finally {
+      setCreandoOrg(false);
+    }
+  };
+
+  const renombrarOrganizacionActiva = async (e) => {
+    e.preventDefault();
+    if (!puedeGestionarOrganizaciones || !supabase || !organizacionActivaId) return;
+
+    const nombreLimpio = nombreOrgEdicion.trim();
+    if (!nombreLimpio) {
+      alert('El nombre de la organización no puede quedar vacío.');
+      return;
+    }
+
+    setGuardandoNombreOrg(true);
+    try {
+      const { error } = await supabase
+        .from('organizaciones')
+        .update({ nombre: nombreLimpio })
+        .eq('id', organizacionActivaId);
+
+      if (error) {
+        alert('Error al renombrar organización: ' + error.message);
+        return;
+      }
+
+      await cargarTodo(colegioGestionId, organizacionActivaId);
+      alert(`Nombre de organización actualizado a "${nombreLimpio}".`);
+    } finally {
+      setGuardandoNombreOrg(false);
+    }
+  };
 
   const manejarSubidaLogoTipo = async (e, tipo = 'hojas') => {
     const file = e.target.files?.[0];
@@ -484,7 +644,7 @@ export default function GestionUsuarios({
       if (onRecargarColegio) {
         await onRecargarColegio();
       }
-      await cargarTodo(colegioGestionId);
+      await cargarTodo(colegioGestionId, organizacionActivaId);
       setModalTemaAbierto(false);
       setPasoSubModalTema(null);
       alert('Tema guardado correctamente.');
@@ -543,14 +703,14 @@ export default function GestionUsuarios({
 
   const crearNuevoColegio = async (e) => {
     e.preventDefault();
-    if (!esSuperAdminGlobal) return;
+    if (!puedeGestionarOrganizaciones) return;
     const idLimpio = nuevoColegioId
       .toLowerCase()
       .trim()
       .replace(/[^a-z0-9_-]/g, '-');
     const nombreLimpio = nuevoColegioNombre.trim();
     if (!idLimpio || !nombreLimpio) {
-      alert('Completa el identificador (ID) y el nombre del establecimiento.');
+      alert('Completa el identificador (ID) y el nombre del colegio.');
       return;
     }
 
@@ -559,6 +719,7 @@ export default function GestionUsuarios({
       const { error } = await supabase.from('colegios').insert({
         id: idLimpio,
         nombre: nombreLimpio,
+        organizacion_id: organizacionActivaId || 'org-default',
         max_usuarios: Number(nuevoColegioMaxUsuarios) || 30,
         activo: true,
         tema_id: 'azul_institucional',
@@ -572,22 +733,22 @@ export default function GestionUsuarios({
       setNuevoColegioNombre('');
       setNuevoColegioMaxUsuarios(30);
       if (onRecargarColegio) await onRecargarColegio();
-      await cargarTodo(idLimpio);
       setColegioGestionId(idLimpio);
-      alert(`Establecimiento "${nombreLimpio}" creado correctamente.`);
+      await cargarTodo(idLimpio, organizacionActivaId);
+      alert(`Colegio "${nombreLimpio}" creado dentro de "${organizacionActivaObj.nombre}".`);
     } finally {
       setCreandoColegio(false);
     }
   };
 
   const eliminarColegio = async (col) => {
-    if (!esSuperAdminGlobal || !col?.id) return;
+    if (!puedeGestionarOrganizaciones || !col?.id) return;
     if (col.id === 'default') {
-      alert('No se puede eliminar el establecimiento base "default".');
+      alert('No se puede eliminar el colegio base "default".');
       return;
     }
     const ok = confirm(
-      `¿Eliminar definitivamente el establecimiento "${col.nombre}" (${col.id})? Esto borrará sus cursos, niveles y asignaciones asociadas.`
+      `¿Eliminar definitivamente el colegio "${col.nombre}" (${col.id})? Esto borrará sus cursos, niveles y asignaciones asociadas.`
     );
     if (!ok) return;
 
@@ -605,15 +766,15 @@ export default function GestionUsuarios({
       const destino = perfilActual?.colegio_id || 'default';
       setColegioGestionId(destino);
       if (onRecargarColegio) await onRecargarColegio();
-      await cargarTodo(destino);
-      alert(`Establecimiento "${col.nombre}" eliminado.`);
+      await cargarTodo(destino, organizacionActivaId);
+      alert(`Colegio "${col.nombre}" eliminado.`);
     } finally {
       setEliminandoColegio(false);
     }
   };
 
   const cambiarEstadoTicket = async (ticketId, nuevoEstado) => {
-    if (!esSuperAdminGlobal) return;
+    if (!esMegaAdminGlobal) return;
     const { error } = await supabase
       .from('soporte_tickets')
       .update({ estado: nuevoEstado })
@@ -685,6 +846,7 @@ export default function GestionUsuarios({
             asignatura: asignaturasTexto,
             establecimiento: colegioObjetivoObj.nombre,
             colegio_id: colegioGestionId,
+            organizacion_id: organizacionActivaId || 'org-default',
             rol
           }
         }
@@ -704,6 +866,7 @@ export default function GestionUsuarios({
             asignatura: asignaturasTexto,
             establecimiento: colegioObjetivoObj.nombre,
             colegio_id: colegioGestionId,
+            organizacion_id: organizacionActivaId || 'org-default',
             rol,
             activo: true,
             clave_referencia: claveLimpia
@@ -735,7 +898,7 @@ export default function GestionUsuarios({
       setEmail('');
       setPassword('');
       setCursosSeleccionadosForm([]);
-      await cargarTodo(colegioGestionId);
+      await cargarTodo(colegioGestionId, organizacionActivaId);
     } finally {
       setCreando(false);
     }
@@ -927,54 +1090,196 @@ export default function GestionUsuarios({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-      {esSuperAdminGlobal && (
+      {puedeGestionarOrganizaciones && (
         <SeccionDesplegable
-          titulo="Panel Global — Establecimientos y Soporte"
-          subtitulo="Selecciona qué colegio administrar, crea establecimientos o revisa tickets."
+          titulo="Organizaciones y Colegios (SuperAdmin)"
+          subtitulo="Crea o cambia de organización, renombra la activa y gestiona los colegios dentro de ella."
           icono={Building2}
-          badge={colegioObjetivoObj.nombre}
+          badge={`${organizacionActivaObj.nombre} • ${colegioObjetivoObj.nombre}`}
           abierta={pestanasAbiertas.global}
           onToggle={() => togglePestana('global')}
         >
+          {/* 1. Selector de Organización + Colegio activo */}
           <div
             style={{
               display: 'flex',
-              justifyContent: 'flex-end',
+              justifyContent: 'space-between',
               alignItems: 'center',
               flexWrap: 'wrap',
-              gap: '8px',
-              marginBottom: '16px'
+              gap: '12px',
+              marginBottom: '16px',
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              borderRadius: '10px',
+              padding: '12px 14px'
             }}
           >
-            <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
-              Colegio activo:
-            </label>
-            <select
-              value={colegioGestionId}
-              onChange={(e) => setColegioGestionId(e.target.value)}
-              style={{
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '1px solid #93c5fd',
-                fontWeight: '700',
-                color: '#1e3a8a',
-                background: '#eff6ff'
-              }}
-            >
-              {colegiosLista.length === 0 ? (
-                <option value={colegioGestionId}>
-                  {colegioObjetivoObj.nombre} ({colegioGestionId})
-                </option>
-              ) : (
-                colegiosLista.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nombre} ({c.id}) — Máx {c.max_usuarios || 30}
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
+                Organización:
+              </label>
+              <select
+                value={organizacionActivaId}
+                onChange={(e) => setOrganizacionActivaId(e.target.value)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #93c5fd',
+                  fontWeight: '700',
+                  color: '#1e3a8a',
+                  background: '#eff6ff'
+                }}
+              >
+                {organizacionesLista.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.nombre} ({org.id})
                   </option>
-                ))
-              )}
-            </select>
+                ))}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
+                Colegio activo:
+              </label>
+              <select
+                value={colegioGestionId}
+                onChange={(e) => setColegioGestionId(e.target.value)}
+                style={{
+                  padding: '8px 12px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontWeight: '700',
+                  color: '#0f172a',
+                  background: '#ffffff'
+                }}
+              >
+                {colegiosLista.length === 0 ? (
+                  <option value={colegioGestionId}>
+                    {colegioObjetivoObj.nombre} ({colegioGestionId})
+                  </option>
+                ) : (
+                  colegiosLista.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre} ({c.id}) — Máx {c.max_usuarios || 30}
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
           </div>
 
+          {/* 2. Renombrar Organización activa */}
+          <form
+            onSubmit={renombrarOrganizacionActiva}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              background: '#ffffff',
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: '1px solid #e2e8f0',
+              marginBottom: '14px'
+            }}
+          >
+            <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
+              Nombre organización ({organizacionActivaId}):
+            </span>
+            <input
+              type="text"
+              placeholder="Nuevo nombre de la organización"
+              value={nombreOrgEdicion}
+              onChange={(e) => setNombreOrgEdicion(e.target.value)}
+              style={{
+                flex: 1,
+                minWidth: '210px',
+                padding: '8px 11px',
+                borderRadius: '8px',
+                border: '1px solid #cbd5e1',
+                fontSize: '13px'
+              }}
+            />
+            <button
+              type="submit"
+              disabled={guardandoNombreOrg}
+              style={{
+                background: '#0f172a',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '8px 14px',
+                fontWeight: '700',
+                fontSize: '12.5px',
+                cursor: 'pointer'
+              }}
+            >
+              {guardandoNombreOrg ? 'Guardando...' : 'Renombrar Organización'}
+            </button>
+          </form>
+
+          {/* 3. Crear nueva Organización */}
+          {esMegaAdminGlobal && (
+            <form
+              onSubmit={crearNuevaOrganizacion}
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gap: '10px',
+                background: '#eff6ff',
+                padding: '14px',
+                borderRadius: '10px',
+                border: '1px solid #bfdbfe',
+                marginBottom: '14px'
+              }}
+            >
+              <input
+                type="text"
+                placeholder="ID organización (ej: fundacion-sur)"
+                value={nuevaOrgId}
+                onChange={(e) => setNuevaOrgId(e.target.value)}
+                style={{
+                  padding: '9px 11px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '13px',
+                  background: '#ffffff'
+                }}
+              />
+              <input
+                type="text"
+                placeholder="Nombre organización (ej: Fundación Sur)"
+                value={nuevaOrgNombre}
+                onChange={(e) => setNuevaOrgNombre(e.target.value)}
+                style={{
+                  padding: '9px 11px',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  fontSize: '13px',
+                  background: '#ffffff'
+                }}
+              />
+              <button
+                type="submit"
+                disabled={creandoOrg}
+                style={{
+                  background: '#1e3a8a',
+                  color: '#ffffff',
+                  border: 'none',
+                  borderRadius: '8px',
+                  padding: '9px 14px',
+                  fontWeight: '700',
+                  fontSize: '13px',
+                  cursor: 'pointer'
+                }}
+              >
+                {creandoOrg ? 'Creando...' : '+ Crear Organización'}
+              </button>
+            </form>
+          )}
+
+          {/* 4. Crear Colegio dentro de la Organización activa */}
           <form
             onSubmit={crearNuevoColegio}
             style={{
@@ -997,19 +1302,21 @@ export default function GestionUsuarios({
                 padding: '9px 11px',
                 borderRadius: '8px',
                 border: '1px solid #cbd5e1',
-                fontSize: '13px'
+                fontSize: '13px',
+                background: '#ffffff'
               }}
             />
             <input
               type="text"
-              placeholder="Nombre establecimiento"
+              placeholder="Nombre del colegio"
               value={nuevoColegioNombre}
               onChange={(e) => setNuevoColegioNombre(e.target.value)}
               style={{
                 padding: '9px 11px',
                 borderRadius: '8px',
                 border: '1px solid #cbd5e1',
-                fontSize: '13px'
+                fontSize: '13px',
+                background: '#ffffff'
               }}
             />
             <input
@@ -1023,7 +1330,8 @@ export default function GestionUsuarios({
                 padding: '9px 11px',
                 borderRadius: '8px',
                 border: '1px solid #cbd5e1',
-                fontSize: '13px'
+                fontSize: '13px',
+                background: '#ffffff'
               }}
             />
             <button
@@ -1040,24 +1348,29 @@ export default function GestionUsuarios({
                 cursor: 'pointer'
               }}
             >
-              {creandoColegio ? 'Creando...' : '+ Crear Establecimiento'}
+              {creandoColegio
+                ? 'Creando...'
+                : `+ Agregar Colegio a ${organizacionActivaObj.nombre}`}
             </button>
           </form>
 
+          {/* 5. Colegios de la Organización activa */}
           {colegiosLista.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>
               {colegiosLista.map((col) => (
                 <div
                   key={col.id}
+                  onClick={() => setColegioGestionId(col.id)}
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '8px',
                     padding: '6px 10px',
                     borderRadius: '8px',
-                    border: '1px solid #e2e8f0',
+                    border: col.id === colegioGestionId ? '1.5px solid #1e3a8a' : '1px solid #e2e8f0',
                     background: col.id === colegioGestionId ? '#eff6ff' : '#ffffff',
-                    fontSize: '12.5px'
+                    fontSize: '12.5px',
+                    cursor: 'pointer'
                   }}
                 >
                   <strong>{col.nombre}</strong>
@@ -1066,8 +1379,11 @@ export default function GestionUsuarios({
                     <button
                       type="button"
                       disabled={eliminandoColegio}
-                      onClick={() => eliminarColegio(col)}
-                      title="Eliminar establecimiento"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        eliminarColegio(col);
+                      }}
+                      title="Eliminar colegio"
                       style={{
                         background: 'transparent',
                         border: 'none',
@@ -1086,56 +1402,58 @@ export default function GestionUsuarios({
             </div>
           )}
 
-          <div>
-            <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>
-              Tickets de Soporte Recientes ({cargandoTickets ? 'cargando...' : ticketsSoporte.length})
-            </h4>
-            {ticketsSoporte.length === 0 ? (
-              <div style={{ fontSize: '12.5px', color: '#64748b' }}>
-                No hay tickets registrados.
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {ticketsSoporte.map((tk) => (
-                  <div
-                    key={tk.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '12px',
-                      padding: '10px 12px',
-                      borderRadius: '8px',
-                      border: '1px solid #e2e8f0',
-                      background: '#f8fafc',
-                      fontSize: '12.5px'
-                    }}
-                  >
-                    <div>
-                      <strong>{tk.asunto || 'Consulta de soporte'}</strong> —{' '}
-                      <span style={{ color: '#475569' }}>{tk.correo_contacto || tk.email}</span>
-                      <div style={{ color: '#334155', marginTop: '3px' }}>{tk.mensaje}</div>
-                    </div>
-                    <select
-                      value={tk.estado || 'pendiente'}
-                      onChange={(e) => cambiarEstadoTicket(tk.id, e.target.value)}
+          {esMegaAdminGlobal && (
+            <div>
+              <h4 style={{ margin: '0 0 8px 0', fontSize: '14px', fontWeight: '700', color: '#1e293b' }}>
+                Tickets de Soporte Recientes ({cargandoTickets ? 'cargando...' : ticketsSoporte.length})
+              </h4>
+              {ticketsSoporte.length === 0 ? (
+                <div style={{ fontSize: '12.5px', color: '#64748b' }}>
+                  No hay tickets registrados.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {ticketsSoporte.map((tk) => (
+                    <div
+                      key={tk.id}
                       style={{
-                        padding: '5px 8px',
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        fontSize: '12px',
-                        fontWeight: '600'
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '12px',
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        border: '1px solid #e2e8f0',
+                        background: '#f8fafc',
+                        fontSize: '12.5px'
                       }}
                     >
-                      <option value="pendiente">Pendiente</option>
-                      <option value="en_revision">En revisión</option>
-                      <option value="resuelto">Resuelto</option>
-                    </select>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                      <div>
+                        <strong>{tk.asunto || 'Consulta de soporte'}</strong> —{' '}
+                        <span style={{ color: '#475569' }}>{tk.correo_contacto || tk.email}</span>
+                        <div style={{ color: '#334155', marginTop: '3px' }}>{tk.mensaje}</div>
+                      </div>
+                      <select
+                        value={tk.estado || 'pendiente'}
+                        onChange={(e) => cambiarEstadoTicket(tk.id, e.target.value)}
+                        style={{
+                          padding: '5px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          fontSize: '12px',
+                          fontWeight: '600'
+                        }}
+                      >
+                        <option value="pendiente">Pendiente</option>
+                        <option value="en_revision">En revisión</option>
+                        <option value="resuelto">Resuelto</option>
+                      </select>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </SeccionDesplegable>
       )}
 
@@ -2129,7 +2447,7 @@ export default function GestionUsuarios({
         >
           <button
             type="button"
-            onClick={() => cargarTodo(colegioGestionId)}
+            onClick={() => cargarTodo(colegioGestionId, organizacionActivaId)}
             style={{
               display: 'inline-flex',
               alignItems: 'center',
