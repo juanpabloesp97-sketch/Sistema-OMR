@@ -1430,7 +1430,16 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
     setVistaActiva('crear-evaluacion');
     alert(`Plantilla cargada para el Año Escolar ${anioEscolarActivo}. Elige el curso o nivel destino y presiona Guardar.`);
   };
-
+const [aplicarTodosColegiosOrg, setAplicarTodosColegiosOrg] = useState(false);
+  const [nivelNombreOrgDestino, setNivelNombreOrgDestino] = useState('');
+  const esSuperAdminOrgOMega = obtenerRangoRol(profesor?.rol) >= 6;
+  const nombresNivelesOrganizacion = Array.from(
+    new Set(
+      (niveles || [])
+        .map((n) => String(n?.nombre || '').trim())
+        .filter(Boolean)
+    )
+  );
   const guardarEvaluacionNube = async (recalcularNotasExistentes = false) => {
     if (!supabase) return;
     if (!config.tituloPrueba.trim()) {
@@ -1524,7 +1533,7 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
       pdf_prueba_url: config.pdfPruebaUrl || null,
       pdf_prueba_nombre: config.pdfPruebaNombre || null
     };
-    
+
     if (config.id) {
       if (recalcularNotasExistentes) setRecalculando(true);
       try {
