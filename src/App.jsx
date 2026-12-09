@@ -246,48 +246,8 @@ export default function App() {
   });
   const [organizacionActual, setOrganizacionActual] = useState(null);
   const [colegiosOrganizacion, setColegiosOrganizacion] = useState([]);
-
-  const seleccionarColegioEnApp = async (nuevoColegioId) => {
-    if (!nuevoColegioId || !supabase) return;
-    setCursoActivoId('');
-    setModoResultadosNivel(false);
-    const colInfo = await cargarDatosColegioNube(nuevoColegioId);
-    await cargarDocentesColegioNube(nuevoColegioId);
-
-    const rolActualNorm = String(profesor?.rol || '').toLowerCase().trim();
-    const esMultiCol = rolActualNorm === 'superadmin' || rolActualNorm === 'megaadmin';
-
-    if (esMultiCol && colegiosOrganizacion.length > 0) {
-      await cargarEstructuraOrganizacion(colegiosOrganizacion, anioEscolarActivo);
-    } else {
-      await cargarEstructuraEscolar(
-        profesor,
-        permisosActivos,
-        anioEscolarActivo,
-        nuevoColegioId
-      );
-    }
-
-    const { cursosVisibles, idsAula } = await cargarEstructuraEscolar(
-      profesor,
-      permisosActivos,
-      anioEscolarActivo,
-      nuevoColegioId
-    );
-    await cargarEvaluacionesNube(
-      profesor,
-      permisosActivos,
-      idsAula,
-      cursosVisibles,
-      anioEscolarActivo,
-      nuevoColegioId
-    );
-    setProfesor((prev) => ({
-      ...prev,
-      colegio_id: nuevoColegioId,
-      establecimiento: colInfo?.nombre || prev.establecimiento
-    }));
-  };
+  const [aplicarTodosColegiosOrg, setAplicarTodosColegiosOrg] = useState(false);
+  const [nivelNombreOrgDestino, setNivelNombreOrgDestino] = useState('');
 
   const [profesor, setProfesor] = useState({
     id: null,
@@ -500,6 +460,32 @@ export default function App() {
     await cargarAniosEscolaresNube(colId);
     const { cursosVisibles, idsAula } = await cargarEstructuraEscolar(profesor, permisosActivos, anioNum, colId);
     await cargarEvaluacionesNube(profesor, permisosActivos, idsAula, cursosVisibles, anioNum, colId);
+  };
+  const seleccionarColegioEnApp = async (nuevoColegioId) => {
+    if (!nuevoColegioId || !supabase) return;
+    setCursoActivoId('');
+    setModoResultadosNivel(false);
+    const colInfo = await cargarDatosColegioNube(nuevoColegioId);
+    await cargarDocentesColegioNube(nuevoColegioId);
+    const { cursosVisibles, idsAula } = await cargarEstructuraEscolar(
+      profesor,
+      permisosActivos,
+      anioEscolarActivo,
+      nuevoColegioId
+    );
+    await cargarEvaluacionesNube(
+      profesor,
+      permisosActivos,
+      idsAula,
+      cursosVisibles,
+      anioEscolarActivo,
+      nuevoColegioId
+    );
+    setProfesor((prev) => ({
+      ...prev,
+      colegio_id: nuevoColegioId,
+      establecimiento: colInfo?.nombre || prev.establecimiento
+    }));
   };
 
   const alternarOrdenHojasCorregidas = (col) => {
