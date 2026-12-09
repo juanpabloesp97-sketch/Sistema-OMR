@@ -177,7 +177,10 @@ export default function GestionUsuarios({
     perfilActual?.email?.toLowerCase().trim() === 'juan.pabloesp97@gmail.com' ||
     rangoActual >= 7;
   const esSuperAdminRed = rangoActual >= 6;
-  const puedeGestionarOrganizaciones = esSuperAdminRed;
+  const esCuentaPrincipal =
+    perfilActual?.email?.toLowerCase().trim() === 'juan.pabloesp97@gmail.com';
+  const puedeGestionarOrganizaciones =
+    esCuentaPrincipal || esSuperAdminRed || rangoActual >= 5;
 
   const [pestanasAbiertas, setPestanasAbiertas] = useState({
     global: true,
