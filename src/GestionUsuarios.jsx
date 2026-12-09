@@ -469,12 +469,15 @@ export default function GestionUsuarios({
     setNombreOrgEdicion(organizacionActivaObj.nombre || '');
   }, [organizacionActivaObj.id, organizacionActivaObj.nombre]);
   useEffect(() => {
-    setCuposColegioEdicion(Number(colegioObjetivoObj?.max_usuarios || 30));
-  }, [colegioObjetivoObj?.id, colegioObjetivoObj?.max_usuarios]);
+    const colSel =
+      colegiosLista.find((c) => c.id === colegioGestionId) ||
+      (colegioActual?.id === colegioGestionId ? colegioActual : null);
+    setCuposColegioEdicion(Number(colSel?.max_usuarios || 30));
+  }, [colegiosLista, colegioGestionId, colegioActual]);
 
   const guardarCuposColegioActivo = async (e) => {
     e.preventDefault();
-    if (!puedeGestionarOrganizaciones || !supabase || !colegioObjetivoObj?.id) return;
+    if (!puedeGestionarOrganizaciones || !supabase || !colegioGestionId) return;
 
     const nuevoCupo = Math.max(1, Number(cuposColegioEdicion) || 1);
     setGuardandoCuposColegio(true);
@@ -482,7 +485,7 @@ export default function GestionUsuarios({
       const { error } = await supabase
         .from('colegios')
         .update({ max_usuarios: nuevoCupo })
-        .eq('id', colegioObjetivoObj.id);
+        .eq('id', colegioGestionId);
 
       if (error) {
         alert('Error al actualizar cupos del colegio: ' + error.message);
@@ -492,8 +495,8 @@ export default function GestionUsuarios({
       if (onRecargarColegio) {
         await onRecargarColegio();
       }
-      await cargarTodo(colegioObjetivoObj.id, organizacionActivaId);
-      alert(`Cupos actualizados a ${nuevoCupo} para "${colegioObjetivoObj.nombre}".`);
+      await cargarTodo(colegioGestionId, organizacionActivaId);
+      alert(`Cupos actualizados a ${nuevoCupo}.`);
     } finally {
       setGuardandoCuposColegio(false);
     }
