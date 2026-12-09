@@ -1,67 +1,71 @@
-export const COLOR_PREDETERMINADO = '#143a82';
-
-export const TEMA_PASTEL_PREDETERMINADO = {
-  colorFondo: '#f8fafc',
-  colorRectangulos: '#eff6ff',
-  colorBoton: '#dbeafe',
-  colorSidebar: '#f1f5f9'
-};
+export const COLOR_PREDETERMINADO = '#1e3a8a';
 
 export const PALETAS_COLEGIO = [
   {
     id: 'azul_institucional',
-    nombre: 'Azul Institucional (Predeterminado)',
-    color: '#143a82'
+    nombre: 'Brisa del Pacífico (Predeterminado)',
+    color: '#1e3a8a',
+    tonos: ['#1e3a8a', '#2563eb', '#93c5fd', '#eff6ff']
   },
   {
-    id: 'esmeralda_bosque',
-    nombre: 'Esmeralda Bosque',
-    color: '#065f46'
+    id: 'bosque_austral',
+    nombre: 'Bosque Austral',
+    color: '#047857',
+    tonos: ['#047857', '#10b981', '#6ee7b7', '#ecfdf5']
   },
   {
-    id: 'borgona_vino',
-    nombre: 'Borgoña / Vino',
-    color: '#7f1d1d'
+    id: 'atardecer_cobre',
+    nombre: 'Atardecer de Cobre',
+    color: '#b45309',
+    tonos: ['#b45309', '#f59e0b', '#fcd34d', '#fffbeb']
   },
   {
-    id: 'indigo_marino',
-    nombre: 'Índigo Marino',
-    color: '#1e1b4b'
+    id: 'jardin_lavanda',
+    nombre: 'Jardín de Lavanda',
+    color: '#6d28d9',
+    tonos: ['#6d28d9', '#8b5cf6', '#c4b5fd', '#f5f3ff']
   },
   {
-    id: 'pizarra_teal',
-    nombre: 'Pizarra / Teal',
-    color: '#0f766e'
+    id: 'laguna_serena',
+    nombre: 'Laguna Serena',
+    color: '#0e7490',
+    tonos: ['#0e7490', '#06b6d4', '#67e8f9', '#ecfeff']
   },
   {
-    id: 'terracota_cobre',
-    nombre: 'Terracota / Cobre',
-    color: '#9a3412'
+    id: 'flor_de_hibisco',
+    nombre: 'Flor de Hibisco',
+    color: '#be123c',
+    tonos: ['#be123c', '#f43f5e', '#fda4af', '#fff1f2']
   },
   {
-    id: 'ciruela_violeta',
-    nombre: 'Ciruela / Violeta',
-    color: '#5b21b6'
+    id: 'olivar_mediterraneo',
+    nombre: 'Olivar del Valle',
+    color: '#4d7c0f',
+    tonos: ['#4d7c0f', '#84cc16', '#bef264', '#f7fee7']
   },
   {
-    id: 'oliva_cypress',
-    nombre: 'Oliva / Cypress',
-    color: '#3f6212'
+    id: 'aurora_coral',
+    nombre: 'Aurora Coral',
+    color: '#c2410c',
+    tonos: ['#c2410c', '#fb923c', '#fdba74', '#fff7ed']
   },
   {
-    id: 'petroleo_oceano',
-    nombre: 'Petróleo / Océano',
-    color: '#0369a1'
+    id: 'noche_estrellada',
+    nombre: 'Noche Estrellada',
+    color: '#3730a3',
+    tonos: ['#3730a3', '#6366f1', '#a5b4fc', '#eef2ff']
   },
   {
-    id: 'grafito_rubi',
-    nombre: 'Grafito / Rubí',
-    color: '#be123c'
+    id: 'menta_fresca',
+    nombre: 'Menta Fresca',
+    color: '#0f766e',
+    tonos: ['#0f766e', '#14b8a6', '#5eead4', '#f0fdfa']
   },
   {
     id: 'personalizado',
-    nombre: 'Personalizado',
-    color: '#143a82'
+    nombre: 'A tu Medida',
+    color: '#1e3a8a',
+    tonos: ['#1e3a8a', '#3b82f6', '#93c5fd', '#eff6ff']
   }
 ];
 
@@ -84,25 +88,4 @@ export function obtenerPaletaPorId(temaId) {
   return (
     PALETAS_COLEGIO.find((p) => p.id === temaId) || PALETAS_COLEGIO[0]
   );
-}
-
-export function obtenerTemaPastelColegio(colegio = null) {
-  return {
-    colorFondo: normalizarColorHex(
-      colegio?.color_fondo_pastel,
-      TEMA_PASTEL_PREDETERMINADO.colorFondo
-    ),
-    colorRectangulos: normalizarColorHex(
-      colegio?.color_rectangulos_pastel,
-      TEMA_PASTEL_PREDETERMINADO.colorRectangulos
-    ),
-    colorBoton: normalizarColorHex(
-      colegio?.color_boton_pastel,
-      TEMA_PASTEL_PREDETERMINADO.colorBoton
-    ),
-    colorSidebar: normalizarColorHex(
-      colegio?.color_sidebar_pastel,
-      TEMA_PASTEL_PREDETERMINADO.colorSidebar
-    )
-  };
 }
