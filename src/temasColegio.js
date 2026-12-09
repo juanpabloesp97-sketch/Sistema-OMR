@@ -89,3 +89,26 @@ export function obtenerPaletaPorId(temaId) {
     PALETAS_COLEGIO.find((p) => p.id === temaId) || PALETAS_COLEGIO[0]
   );
 }
+
+export function aplicarTemaEnDocumento(colegio = {}) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  const colorFinal = normalizarColorHex(
+    colegio?.color_primario,
+    COLOR_PREDETERMINADO
+  );
+
+  root.style.setProperty('--color-colegio', colorFinal);
+  if (colegio?.color_fondo_pastel) {
+    root.style.setProperty('--color-fondo-pastel', colegio.color_fondo_pastel);
+  }
+  if (colegio?.color_rectangulos_pastel) {
+    root.style.setProperty('--color-rectangulos-pastel', colegio.color_rectangulos_pastel);
+  }
+  if (colegio?.color_boton_pastel) {
+    root.style.setProperty('--color-boton-pastel', colegio.color_boton_pastel);
+  }
+  if (colegio?.color_sidebar_pastel) {
+    root.style.setProperty('--color-sidebar-pastel', colegio.color_sidebar_pastel);
+  }
+}
