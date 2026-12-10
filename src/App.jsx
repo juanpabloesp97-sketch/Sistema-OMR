@@ -787,7 +787,7 @@ export default function App() {
           email: user.email,
           nombre: esAdminPrincipal ? 'Juan Pablo Esparza' : (user.user_metadata?.nombre || user.email.split('@')[0]),
           asignatura: user.user_metadata?.asignatura || 'Matemática',
-          rol: esAdminPrincipal ? 'admin' : 'docente',
+          rol: esAdminPrincipal ? 'megaadmin' : 'docente',
           colegio_id: colegioIdUsuario,
           activo: true
         };
@@ -829,7 +829,8 @@ export default function App() {
         return;
       }
 
-      const rolFinal = esAdminPrincipal ? 'admin' : (perfilDB?.rol || 'docente');
+      const rolDB = String(perfilDB?.rol || '').toLowerCase().trim();
+      const rolFinal = rolDB || (esAdminPrincipal ? 'megaadmin' : 'docente');
       const asignaturasUsuario = parsearListaAsignaturas(perfilDB?.asignatura || 'Matemática');
 
       const perfilFinal = {
@@ -878,7 +879,7 @@ export default function App() {
       if ((rolCheck === 'superadmin' || rolCheck === 'megaadmin') && colsDeLaOrg.length > 0) {
         await cargarEstructuraOrganizacion(colsDeLaOrg, vigente);
       }
-      
+
       actualizarBarra(true, 'Cargando evaluaciones...', 85, 'Sincronizando panel...');
       const { visibles } = await cargarEvaluacionesNube(
         perfilFinal,
@@ -1119,7 +1120,7 @@ export default function App() {
         .eq('id', config.id);
     }
   };
-const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anioEscolarActivo) => {
+  const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anioEscolarActivo) => {
     if (!supabase || !Array.isArray(listaColsOrg) || listaColsOrg.length === 0) return;
     const idsCols = listaColsOrg.map((c) => c.id).filter(Boolean);
     if (idsCols.length === 0) return;
@@ -3226,6 +3227,7 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
   const rangoCreadorEval = obtenerRangoRol(config.creadorRol || 'docente');
   const creadorEsRangoSuperior = !esCreadorEvaluacion && rangoCreadorEval > rangoUsuario;
 
+  const esMegaAdmin = rangoUsuario >= 7;
   const esSuperAdmin = rangoUsuario >= 5;
   const esJefeDeptoHaciaArriba = rangoUsuario >= 2;
   const esUtpHaciaArriba = rangoUsuario >= 3;
@@ -4938,7 +4940,7 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
                   puedeEditarRespuestas={puedeCorregirManualActual}
                   puedeRevisarDudas={puedeRevisarDudasActual}
                   puedeRevisarIa={puedeRevisarIaActual}
-                 esVistaNivelCompleto={!cursoFiltroEfectivo}
+                  esVistaNivelCompleto={!cursoFiltroEfectivo}
                   colegiosComparativa={colegiosOrganizacion}
                   organizacionNombre={organizacionActual?.nombre || ''}
                   onSeleccionarColegio={seleccionarColegioEnApp}
