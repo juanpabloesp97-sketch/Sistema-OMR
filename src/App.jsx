@@ -1416,8 +1416,7 @@ const cargarEstructuraOrganizacion = async (listaColsOrg = [], anioFiltro = anio
     setVistaActiva('crear-evaluacion');
     alert(`Plantilla cargada para el Año Escolar ${anioEscolarActivo}. Elige el curso o nivel destino y presiona Guardar.`);
   };
-const [aplicarTodosColegiosOrg, setAplicarTodosColegiosOrg] = useState(false);
-  const [nivelNombreOrgDestino, setNivelNombreOrgDestino] = useState('');
+
   const esSuperAdminOrgOMega = obtenerRangoRol(profesor?.rol) >= 6;
   const nombresNivelesOrganizacion = Array.from(
     new Set(
@@ -1426,6 +1425,7 @@ const [aplicarTodosColegiosOrg, setAplicarTodosColegiosOrg] = useState(false);
         .filter(Boolean)
     )
   );
+
   const guardarEvaluacionNube = async (recalcularNotasExistentes = false) => {
     if (!supabase) return;
     if (!config.tituloPrueba.trim()) {
@@ -2208,7 +2208,7 @@ const [aplicarTodosColegiosOrg, setAplicarTodosColegiosOrg] = useState(false);
 
   const imprimirHojasBlancasPDF = async (cantidad = 1) => {
     const cant = Math.max(1, Math.min(6, Number(cantidad || 1)));
-    const cursoGlobalObj = cursos.find((c) => c.id === (cursoActivoId || config.cursoId || cursoFiltroObj?.id));
+    const cursoGlobalObj = cursos.find((c) => c.id === (cursoActivoId || config.cursoId || (filtroCursoEnNivel !== 'TODOS' ? filtroCursoEnNivel : '')));
     const nombreCursoRef = cursoGlobalObj ? cursoGlobalObj.nombre : '';
 
     actualizarBarra(true, 'Completando descarga de PDF...', 15, `Generando ${cant} hoja(s) en blanco...`);
@@ -3483,6 +3483,10 @@ const [aplicarTodosColegiosOrg, setAplicarTodosColegiosOrg] = useState(false);
         profesor={profesor}
         colegioActual={colegioActual}
         logoEscuela={colegioActual?.logo_sidebar_url || logoEscuela}
+        logoColorColegio={colegioActual?.logo_sidebar_url || colegioActual?.logo_color_url || colegioActual?.logo_url}
+        colegiosOrganizacion={colegiosOrganizacion}
+        organizacionActual={organizacionActual}
+        onSeleccionarColegio={seleccionarColegioEnApp}
         permisos={permisosActivos}
         onCerrarSesion={cerrarSesion}
         aniosDisponibles={aniosDisponibles}
@@ -4934,7 +4938,10 @@ const [aplicarTodosColegiosOrg, setAplicarTodosColegiosOrg] = useState(false);
                   puedeEditarRespuestas={puedeCorregirManualActual}
                   puedeRevisarDudas={puedeRevisarDudasActual}
                   puedeRevisarIa={puedeRevisarIaActual}
-                  esVistaNivelCompleto={!cursoFiltroEfectivo}
+                 esVistaNivelCompleto={!cursoFiltroEfectivo}
+                  colegiosComparativa={colegiosOrganizacion}
+                  organizacionNombre={organizacionActual?.nombre || ''}
+                  onSeleccionarColegio={seleccionarColegioEnApp}
                   onActualizarRespuesta={async (resultadoId, nuevasRespuestas) => {
                     const calificacion = evaluarRespuestasConPauta(nuevasRespuestas, config);
                     let imagenBaseActual = resultadosCurso.find((r) => r.id === resultadoId)?.imagenProcesada || null;
