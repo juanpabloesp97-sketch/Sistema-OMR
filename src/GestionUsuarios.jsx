@@ -697,8 +697,8 @@ export default function GestionUsuarios({
     setMatrizPermisos((prev) => ({
       ...prev,
       [rolId]: {
-        ...prev[rolId],
-        [permisoKey]: !prev[rolId]?.[permisoKey]
+        ...(prev?.[rolId] || {}),
+        [permisoKey]: !prev?.[rolId]?.[permisoKey]
       }
     }));
   };
@@ -707,18 +707,30 @@ export default function GestionUsuarios({
     if (!supabase) return;
     setGuardandoPermisos(true);
     try {
-      const normalizada = normalizarMatrizPermisos(matrizPermisos);
       const filasUpsert = ROLES_META.map((r) => ({
         rol: r.id,
         colegio_id: colegioGestionId,
         nombre_mostrar: r.label,
-        permisos: normalizada[r.id],
+        permisos: matrizPermisos[r.id] || {},
         updated_at: new Date().toISOString()
       }));
 
-      const { error } = await supabase
+      let { error } = await supabase
         .from('roles_permisos')
         .upsert(filasUpsert, { onConflict: 'colegio_id,rol' });
+
+      if (error && /on conflict|unique|constraint|colegio_id/i.test(error.message || '')) {
+        const filasSinColegio = ROLES_META.map((r) => ({
+          rol: r.id,
+          nombre_mostrar: r.label,
+          permisos: matrizPermisos[r.id] || {},
+          updated_at: new Date().toISOString()
+        }));
+        const resRetry = await supabase
+          .from('roles_permisos')
+          .upsert(filasSinColegio, { onConflict: 'rol' });
+        error = resRetry.error;
+      }
 
       if (error) {
         alert('Error al guardar permisos: ' + error.message);
@@ -726,7 +738,7 @@ export default function GestionUsuarios({
       }
 
       if (onPermisosActualizados && colegioGestionId === (perfilActual?.colegio_id || 'default')) {
-        onPermisosActualizados(normalizada);
+        onPermisosActualizados(matrizPermisos);
       }
       alert('Matriz de permisos por rol actualizada en la nube.');
     } finally {
@@ -943,16 +955,17 @@ export default function GestionUsuarios({
   };
 
   const cambiarRolUsuario = async (userId, nuevoRol) => {
+    const rolLimpio = String(nuevoRol || 'docente').toLowerCase().trim();
     const { error } = await supabase
       .from('perfiles')
-      .update({ rol: nuevoRol })
+      .update({ rol: rolLimpio })
       .eq('id', userId);
     if (error) {
       alert('Error al cambiar rol: ' + error.message);
       return;
     }
     setListaUsuarios((prev) =>
-      prev.map((u) => (u.id === userId ? { ...u, rol: nuevoRol } : u))
+      prev.map((u) => (u.id === userId ? { ...u, rol: rolLimpio } : u))
     );
   };
 
