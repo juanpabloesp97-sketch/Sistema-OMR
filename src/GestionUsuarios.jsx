@@ -183,11 +183,11 @@ export default function GestionUsuarios({
     esCuentaPrincipal || esSuperAdminRed || rangoActual >= 5;
 
   const [pestanasAbiertas, setPestanasAbiertas] = useState({
-    global: true,
+    global: false,
     apariencia: false,
     permisos: false,
-    crear: true,
-    cuentas: true
+    crear: false,
+    cuentas: false
   });
 
   const togglePestana = (clave) => {
