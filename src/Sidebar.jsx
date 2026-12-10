@@ -55,7 +55,7 @@ export default function Sidebar({
   onCambiarAnioEscolar
 }) {
   const [colapsado, setColapsado] = useState(false);
-  const [menuCursosAbierto, setMenuCursosAbierto] = useState(true);
+  const [menuCursosAbierto, setMenuCursosAbierto] = useState(false);
   const [colegiosAbiertos, setColegiosAbiertos] = useState({});
   const [nivelesAbiertos, setNivelesAbiertos] = useState({});
   const [cursosAbiertos, setCursosAbiertos] = useState({});
@@ -71,12 +71,6 @@ export default function Sidebar({
   useEffect(() => {
     setErrorLogoColegio(false);
   }, [logoColegioSrc]);
-
-  useEffect(() => {
-    if (colegioActual?.id) {
-      setColegiosAbiertos((prev) => ({ ...prev, [colegioActual.id]: true }));
-    }
-  }, [colegioActual?.id]);
 
   const rolNorm = String(profesor?.rol || 'docente').toLowerCase().trim();
   const esVistaMultiColegio =
