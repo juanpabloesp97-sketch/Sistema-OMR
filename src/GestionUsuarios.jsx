@@ -630,9 +630,9 @@ export default function GestionUsuarios({
     temaSeleccionadoId === 'personalizado'
       ? normalizarColorHex(colorPersonalizado, COLOR_PREDETERMINADO)
       : normalizarColorHex(
-          PALETAS_COLEGIO.find((p) => p.id === temaSeleccionadoId)?.color,
-          COLOR_PREDETERMINADO
-        );
+        PALETAS_COLEGIO.find((p) => p.id === temaSeleccionadoId)?.color,
+        COLOR_PREDETERMINADO
+      );
 
   const guardarAparienciaColegio = async () => {
     if (!supabase || !colegioGestionId) return;
@@ -939,7 +939,27 @@ export default function GestionUsuarios({
             .upsert(filasCursos, { onConflict: 'docente_id,curso_id' });
         }
       }
-
+      if (data?.user?.id) {
+        try {
+          const { data: resMail, error: errMail } = await supabase.functions.invoke('enviar-bienvenida', {
+            body: {
+              email: emailLimpio,
+              nombre: nombreLimpio,
+              password: claveLimpia,
+              rol,
+              colegioNombre: colegioObjetivoObj.nombre
+            }
+          });
+          if (errMail || resMail?.error) {
+            alert(
+              'Cuenta creada, pero no se pudo enviar el correo de bienvenida: ' +
+              (resMail?.error || errMail?.message || 'Revisa Resend y enviar-bienvenida')
+            );
+          }
+        } catch {
+          alert('Cuenta creada, pero falló el envío del correo de bienvenida.');
+        }
+      }
       alert(
         `Cuenta creada correctamente para ${nombreLimpio} en ${colegioObjetivoObj.nombre}.`
       );
@@ -1054,7 +1074,7 @@ export default function GestionUsuarios({
       if (error || data?.error) {
         alert(
           'No se pudo cambiar la clave directamente: ' +
-            (data?.error || error?.message || 'Revisa la Edge Function admin-cambiar-clave')
+          (data?.error || error?.message || 'Revisa la Edge Function admin-cambiar-clave')
         );
         return;
       }
@@ -1113,7 +1133,7 @@ export default function GestionUsuarios({
       if (error || data?.error) {
         alert(
           'No se pudo eliminar el usuario de Auth: ' +
-            (data?.error || error?.message || 'Revisa la Edge Function admin-eliminar-usuario')
+          (data?.error || error?.message || 'Revisa la Edge Function admin-eliminar-usuario')
         );
         return;
       }
@@ -2976,11 +2996,11 @@ export default function GestionUsuarios({
                     <span>
                       {cursosUsuario.length > 0
                         ? cursosUsuario
-                            .map((c) => {
-                              const n = nombreNivelPorId(c.nivel_id);
-                              return n ? `${c.nombre} (${n})` : c.nombre;
-                            })
-                            .join(', ')
+                          .map((c) => {
+                            const n = nombreNivelPorId(c.nivel_id);
+                            return n ? `${c.nombre} (${n})` : c.nombre;
+                          })
+                          .join(', ')
                         : 'Sin cursos asignados'}
                     </span>
                     <button

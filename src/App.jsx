@@ -227,8 +227,8 @@ export default function App() {
   const ignorarPushHistoryRef = useRef(false);
   const ultimoHashHistoryRef = useRef('');
 
-  const [aniosDisponibles, setAniosDisponibles] = useState([2026]);
-  const [anioEscolarActivo, setAnioEscolarActivo] = useState(2026);
+  const [aniosDisponibles, setAniosDisponibles] = useState([2027]);
+  const [anioEscolarActivo, setAnioEscolarActivo] = useState(2027);
   const [colegioActual, setColegioActual] = useState({
     id: 'default',
     nombre: 'Colegio / Liceo',
@@ -370,6 +370,35 @@ export default function App() {
       }
     }
   }, [colegioActual]);
+  
+  useEffect(() => {
+    const colId = profesor?.colegio_id || colegioActual?.id;
+    if (!supabase || !colId || colId === 'default') return;
+
+    const canal = supabase
+      .channel(`colegio-tema-${colId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'colegios',
+          filter: `id=eq.${colId}`
+        },
+        (payload) => {
+          const nuevoCol = payload?.new;
+          if (!nuevoCol) return;
+          setColegioActual((prev) => ({ ...prev, ...nuevoCol }));
+          const nuevoLogo = nuevoCol.logo_hojas_url || nuevoCol.logo_url || null;
+          if (nuevoLogo) setLogoEscuela(nuevoLogo);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(canal);
+    };
+  }, [profesor?.colegio_id, colegioActual?.id]);
 
   const estiloBotonOjo = {
     position: 'absolute',
@@ -439,13 +468,14 @@ export default function App() {
 
     if (!error && Array.isArray(data) && data.length > 0) {
       const lista = data.map((d) => Number(d.anio));
-      const vigente = lista[0] || 2026;
+      const vigente = lista.includes(2027) ? 2027 : (lista[0] || 2027);
       setAniosDisponibles(lista);
       return { lista, vigente };
     }
-    setAniosDisponibles([2026]);
-    return { lista: [2026], vigente: 2026 };
+    setAniosDisponibles([2027]);
+    return { lista: [2027], vigente: 2027 };
   };
+  
 
   const cambiarAnioEscolarActivo = async (nuevoAnio) => {
     const anioNum = Number(nuevoAnio);
