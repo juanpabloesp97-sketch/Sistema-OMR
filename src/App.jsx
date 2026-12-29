@@ -468,7 +468,8 @@ export default function App() {
 
     if (!error && Array.isArray(data) && data.length > 0) {
       const lista = data.map((d) => Number(d.anio));
-      const vigente = lista.includes(2027) ? 2027 : (lista[0] || 2027);
+      const activoRow = data.find((d) => d.activo === true);
+      const vigente = activoRow ? Number(activoRow.anio) : (lista[0] || 2027);
       setAniosDisponibles(lista);
       return { lista, vigente };
     }
@@ -4112,6 +4113,8 @@ export default function App() {
           <GestionUsuarios
             perfilActual={profesor}
             colegioActual={colegioActual}
+            anioEscolarActivo={anioEscolarActivo}
+            onCambiarAnioEscolar={cambiarAnioEscolarActivo}
             onRecargarColegio={() => cargarDatosColegioNube(profesor.colegio_id || 'default')}
             onColegioActualizado={(colActualizado) => {
               if (colActualizado) {
@@ -4166,26 +4169,6 @@ export default function App() {
                 <h2 style={{ margin: 0, fontSize: '20px' }}>
                   Crear Nueva Evaluación (Año {anioEscolarActivo})
                 </h2>
-
-                {permisosActivos?.compartir_importar_pautas && evaluacionesCompartidas.length > 0 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <select
-                      defaultValue=""
-                      onChange={(e) => {
-                        const ev = evaluacionesCompartidas.find((x) => String(x.id) === e.target.value);
-                        if (ev) importarPautaCompartida(ev);
-                      }}
-                      style={{ padding: '8px 10px', borderRadius: '8px', border: '1px solid #93c5fd', background: '#eff6ff', fontSize: '13px', fontWeight: '600', color: '#1e40af' }}
-                    >
-                      <option value="">Importar pauta compartida por un colega...</option>
-                      {evaluacionesCompartidas.map((ev) => (
-                        <option key={ev.id} value={ev.id}>
-                          {ev.titulo} (Prof. {ev.docente_nombre || 'Colega'})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px' }}>
@@ -4282,20 +4265,6 @@ export default function App() {
                     <option value="ABC">3 opciones (A - B - C)</option>
                   </select>
                 </div>
-
-                {permisosActivos?.compartir_importar_pautas && (
-                  <div style={{ display: 'flex', alignItems: 'center', paddingTop: '20px' }}>
-                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontSize: '13.5px', fontWeight: '600', color: 'var(--color-colegio)' }}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(config.compartida)}
-                        onChange={(e) => setConfig({ ...config, compartida: e.target.checked })}
-                        style={{ width: '17px', height: '17px' }}
-                      />
-                      Compartir pauta con colegas del colegio
-                    </label>
-                  </div>
-                )}
               </div>
             </div>
 
@@ -4468,38 +4437,17 @@ export default function App() {
                     </button>
                   )}
 
-                  {(puedeEditarEvalActual || puedeBorrarEvalActual || permisosActivos?.compartir_importar_pautas) && (
-                    <>
-                      {permisosActivos?.compartir_importar_pautas && (
-                        <button
-                          onClick={toggleCompartirEvaluacion}
-                          style={{
-                            display: 'flex', alignItems: 'center', gap: '6px',
-                            padding: '8px 12px', borderRadius: '8px',
-                            border: `1px solid ${config.compartida ? '#86efac' : '#cbd5e1'}`,
-                            background: config.compartida ? '#dcfce7' : '#ffffff',
-                            color: config.compartida ? '#166534' : '#475569',
-                            fontWeight: '700', cursor: 'pointer', fontSize: '13px'
-                          }}
-                        >
-                          <Share2 size={15} />
-                          {config.compartida ? 'Compartida' : 'Compartir'}
-                        </button>
-                      )}
-
-                      {puedeBorrarEvalActual && (
-                        <button
-                          onClick={eliminarEvaluacion}
-                          style={{
-                            display: 'flex', alignItems: 'center', gap: '6px',
-                            padding: '8px 10px', borderRadius: '8px', border: '1px solid #fecaca',
-                            background: '#fef2f2', color: '#dc2626', fontWeight: '700', cursor: 'pointer', fontSize: '13px'
-                          }}
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      )}
-                    </>
+                 {puedeBorrarEvalActual && (
+                    <button
+                      onClick={eliminarEvaluacion}
+                      style={{
+                        display: 'flex', alignItems: 'center', gap: '6px',
+                        padding: '8px 10px', borderRadius: '8px', border: '1px solid #fecaca',
+                        background: '#fef2f2', color: '#dc2626', fontWeight: '700', cursor: 'pointer', fontSize: '13px'
+                      }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
                   )}
                 </div>
               </div>
@@ -4971,7 +4919,11 @@ export default function App() {
                   puedeRevisarDudas={puedeRevisarDudasActual}
                   puedeRevisarIa={puedeRevisarIaActual}
                   esVistaNivelCompleto={!cursoFiltroEfectivo}
-                  colegiosComparativa={colegiosOrganizacion}
+                  colegiosComparativa={
+                    Boolean(permisosActivos?.ver_grafico_comparativo_colegios) || esJefeDeptoHaciaArriba
+                      ? colegiosOrganizacion
+                      : []
+                  }
                   organizacionNombre={organizacionActual?.nombre || ''}
                   onSeleccionarColegio={seleccionarColegioEnApp}
                   onActualizarRespuesta={async (resultadoId, nuevasRespuestas) => {

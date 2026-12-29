@@ -6,6 +6,21 @@ import {
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 
+const NIVELES_ESTANDAR_CHILE = [
+  '1° Básico',
+  '2° Básico',
+  '3° Básico',
+  '4° Básico',
+  '5° Básico',
+  '6° Básico',
+  '7° Básico',
+  '8° Básico',
+  '1° Medio',
+  '2° Medio',
+  '3° Medio',
+  '4° Medio'
+];
+
 export default function VisorCurso({
   niveles,
   cursos,
@@ -41,12 +56,7 @@ export default function VisorCurso({
   const [nuevoCurso, setNuevoCurso] = useState('');
   const [nuevoRut, setNuevoRut] = useState('');
   const [nuevoNombre, setNuevoNombre] = useState('');
-  const [nuevoAnioEscolar, setNuevoAnioEscolar] = useState(Number(anioEscolarActivo || 2027) + 1);
   const [creandoAnioEscolar, setCreandoAnioEscolar] = useState(false);
-
-  useEffect(() => {
-    setNuevoAnioEscolar(Number(anioEscolarActivo || 2027) + 1);
-  }, [anioEscolarActivo]);
 
   useEffect(() => {
     if (niveles.length > 0 && (!nivelSeleccionado || !niveles.some((n) => n.id === nivelSeleccionado))) {
@@ -81,9 +91,18 @@ export default function VisorCurso({
   const crearNivel = async (e) => {
     e.preventDefault();
     if (!puedeCrearNiveles || !nuevoNivel.trim() || !supabase) return;
+    const nivelRef = niveles.find((n) => n.id === nivelSeleccionado) || niveles[0];
+    const payload = {
+      nombre: nuevoNivel.trim(),
+      orden: niveles.length + 1
+    };
+    if (nivelRef?.colegio_id) {
+      payload.colegio_id = nivelRef.colegio_id;
+    }
+
     const { data, error } = await supabase
       .from('niveles')
-      .insert([{ nombre: nuevoNivel.trim(), orden: niveles.length + 1 }])
+      .insert([payload])
       .select()
       .single();
 
@@ -127,7 +146,7 @@ export default function VisorCurso({
     const payload = {
       nivel_id: nivelSeleccionado,
       nombre: nuevoCurso.trim(),
-      anio_escolar: Number(anioEscolarActivo)
+      anio_escolar: Number(anioEscolarActivo || 2027)
     };
     if (nivelSelObj?.colegio_id) {
       payload.colegio_id = nivelSelObj.colegio_id;
@@ -151,29 +170,115 @@ export default function VisorCurso({
   const crearAnioEscolar = async (e) => {
     e.preventDefault();
     if (!supabase) return;
-    const anioNum = Number(nuevoAnioEscolar);
-    if (!Number.isInteger(anioNum) || anioNum < 2000 || anioNum > 2100) {
-      alert('Ingresa un año escolar válido (ej: 2028).');
-      return;
-    }
-
-    const colId =
-      niveles.find((n) => n.colegio_id)?.colegio_id ||
-      cursos.find((c) => c.colegio_id)?.colegio_id ||
-      'default';
+    const anioNum = Number(anioEscolarActivo || 2027);
 
     setCreandoAnioEscolar(true);
     try {
-      const { error } = await supabase
-        .from('anios_escolares')
-        .upsert(
-          [{ colegio_id: colId, anio: anioNum, activo: true }],
-          { onConflict: 'colegio_id,anio' }
-        );
+      const { data: colsDB, error: errCols } = await supabase
+        .from('colegios')
+        .select('id');
 
-      if (error) {
-        alert('Error al crear año escolar: ' + error.message);
+      if (errCols) {
+        alert('Error al consultar colegios: ' + errCols.message);
         return;
+      }
+
+      const idsColegios = Array.from(
+        new Set(
+          [
+            ...(colsDB || []).map((c) => c.id),
+            ...niveles.map((n) => n.colegio_id),
+            ...cursos.map((c) => c.colegio_id),
+            'default'
+          ].filter(Boolean)
+        )
+      );
+
+      const filasAnios = idsColegios.map((colId) => ({
+        colegio_id: colId,
+        anio: anioNum,
+        activo: true
+      }));
+
+      const { error: errAnio } = await supabase
+        .from('anios_escolares')
+        .upsert(filasAnios, { onConflict: 'colegio_id,anio' });
+
+      if (errAnio) {
+        alert('Error al registrar año escolar: ' + errAnio.message);
+        return;
+      }
+
+      const [{ data: nivelesExistentes }, { data: cursosExistentes }] = await Promise.all([
+        supabase.from('niveles').select('id, nombre, colegio_id').in('colegio_id', idsColegios),
+        supabase.from('cursos').select('id, nombre, nivel_id, colegio_id, anio_escolar').in('colegio_id', idsColegios)
+      ]);
+
+      const mapaNiveles = new Map();
+      (nivelesExistentes || []).forEach((nv) => {
+        mapaNiveles.set(`${nv.colegio_id || 'default'}::${String(nv.nombre || '').trim().toLowerCase()}`, nv);
+      });
+
+      const nivelesFaltantes = [];
+      idsColegios.forEach((colId) => {
+        NIVELES_ESTANDAR_CHILE.forEach((nombreNivel, idx) => {
+          const clave = `${colId}::${nombreNivel.toLowerCase()}`;
+          if (!mapaNiveles.has(clave)) {
+            nivelesFaltantes.push({
+              colegio_id: colId,
+              nombre: nombreNivel,
+              orden: idx + 1
+            });
+          }
+        });
+      });
+
+      if (nivelesFaltantes.length > 0) {
+        const { data: nivelesCreados, error: errNiv } = await supabase
+          .from('niveles')
+          .insert(nivelesFaltantes)
+          .select('id, nombre, colegio_id');
+
+        if (errNiv) {
+          alert('Error al crear niveles de 1° Básico a 4° Medio: ' + errNiv.message);
+          return;
+        }
+        (nivelesCreados || []).forEach((nv) => {
+          mapaNiveles.set(`${nv.colegio_id || 'default'}::${String(nv.nombre || '').trim().toLowerCase()}`, nv);
+        });
+      }
+
+      const setCursosExistentes = new Set(
+        (cursosExistentes || [])
+          .filter((c) => Number(c.anio_escolar) === anioNum)
+          .map((c) => `${c.colegio_id || 'default'}::${String(c.nombre || '').trim().toLowerCase()}`)
+      );
+
+      const cursosFaltantes = [];
+      idsColegios.forEach((colId) => {
+        NIVELES_ESTANDAR_CHILE.forEach((nombreNivel) => {
+          const claveCurso = `${colId}::${nombreNivel.toLowerCase()}`;
+          if (!setCursosExistentes.has(claveCurso)) {
+            const nivObj = mapaNiveles.get(claveCurso);
+            cursosFaltantes.push({
+              colegio_id: colId,
+              nivel_id: nivObj?.id || null,
+              nombre: nombreNivel,
+              anio_escolar: anioNum
+            });
+          }
+        });
+      });
+
+      if (cursosFaltantes.length > 0) {
+        const { error: errCur } = await supabase
+          .from('cursos')
+          .insert(cursosFaltantes);
+
+        if (errCur) {
+          alert('Error al crear cursos de 1° Básico a 4° Medio: ' + errCur.message);
+          return;
+        }
       }
 
       if (typeof onCambiarAnioEscolar === 'function') {
@@ -182,8 +287,9 @@ export default function VisorCurso({
       if (typeof onRecargarEstructura === 'function') {
         await onRecargarEstructura();
       }
-      setNuevoAnioEscolar(anioNum + 1);
-      alert(`Año escolar ${anioNum} creado y activado.`);
+      alert(
+        `Año escolar ${anioNum} verificado/creado: cursos de 1° Básico a 4° Medio listos en ${idsColegios.length} colegio(s).`
+      );
     } finally {
       setCreandoAnioEscolar(false);
     }
@@ -363,16 +469,15 @@ export default function VisorCurso({
             {(puedeCrearCursos || esAdmin) && (
               <form onSubmit={crearAnioEscolar} style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '700', marginBottom: '8px' }}>
-                  Crear Año Escolar (actual: {anioEscolarActivo})
+                  Año Escolar Vigente ({anioEscolarActivo})
                 </label>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <input
                     type="number"
-                    min="2000"
-                    max="2100"
-                    value={nuevoAnioEscolar}
-                    onChange={(e) => setNuevoAnioEscolar(e.target.value)}
-                    style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1' }}
+                    value={anioEscolarActivo}
+                    readOnly
+                    disabled
+                    style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#e2e8f0', color: '#334155', fontWeight: '700' }}
                   />
                   <button
                     type="submit"
@@ -380,7 +485,7 @@ export default function VisorCurso({
                     className="btn-colegio"
                     style={{ padding: '8px 14px', fontWeight: '600' }}
                   >
-                    {creandoAnioEscolar ? 'Creando...' : 'Crear Año'}
+                    {creandoAnioEscolar ? 'Verificando...' : 'Asegurar Año'}
                   </button>
                 </div>
               </form>

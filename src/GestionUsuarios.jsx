@@ -4,7 +4,7 @@ import {
   UserPlus, Users, BookOpen, CheckCircle2, XCircle, GraduationCap,
   RefreshCw, ShieldCheck, Save, RotateCcw, Eye, EyeOff, Copy,
   KeyRound, Mail, Trash2, ChevronDown, ChevronRight, X, Building2, Palette,
-  Image as ImageIcon, Upload, ArrowLeft
+  Image as ImageIcon, Upload, ArrowLeft, CalendarPlus
 } from 'lucide-react';
 import { supabase } from './supabaseClient';
 import {
@@ -20,6 +20,21 @@ import {
   normalizarColorHex
 } from './temasColegio';
 
+const NIVELES_ESTANDAR_CHILE = [
+  '1° Básico',
+  '2° Básico',
+  '3° Básico',
+  '4° Básico',
+  '5° Básico',
+  '6° Básico',
+  '7° Básico',
+  '8° Básico',
+  '1° Medio',
+  '2° Medio',
+  '3° Medio',
+  '4° Medio'
+];
+
 const RANGO_ROL = {
   docente: 1,
   jefe_depto: 2,
@@ -32,6 +47,10 @@ const RANGO_ROL = {
 
 function obtenerRangoRol(rol = 'docente') {
   return RANGO_ROL[String(rol || 'docente').toLowerCase().trim()] || 1;
+}
+
+function esRolDocente(rol = '') {
+  return String(rol || '').toLowerCase().trim() === 'docente';
 }
 
 function parsearAsignaturas(raw = '') {
@@ -170,7 +189,9 @@ export default function GestionUsuarios({
   perfilActual,
   onPermisosActualizados,
   colegioActual,
-  onRecargarColegio
+  onRecargarColegio,
+  anioEscolarActivo = 2027,
+  onCambiarAnioEscolar
 }) {
   const rangoActual = obtenerRangoRol(perfilActual?.rol);
   const esMegaAdminGlobal =
@@ -205,6 +226,15 @@ export default function GestionUsuarios({
   const [guardandoNombreOrg, setGuardandoNombreOrg] = useState(false);
   const [cuposColegioEdicion, setCuposColegioEdicion] = useState(30);
   const [guardandoCuposColegio, setGuardandoCuposColegio] = useState(false);
+
+  const [nuevoAnioEscolarAdmin, setNuevoAnioEscolarAdmin] = useState(
+    Number(anioEscolarActivo || 2027) + 1
+  );
+  const [creandoAnioAdmin, setCreandoAnioAdmin] = useState(false);
+
+  useEffect(() => {
+    setNuevoAnioEscolarAdmin(Number(anioEscolarActivo || 2027) + 1);
+  }, [anioEscolarActivo]);
 
   const [colegiosLista, setColegiosLista] = useState([]);
   const [colegioGestionId, setColegioGestionId] = useState(
@@ -302,6 +332,67 @@ export default function GestionUsuarios({
         : tonosBase.colorSidebar
     });
   }, []);
+
+  const sembrarEstructuraBaseColegio = async (colegioId, anioTarget = Number(anioEscolarActivo || 2027)) => {
+    if (!supabase || !colegioId) return;
+
+    await supabase
+      .from('anios_escolares')
+      .upsert([{ colegio_id: colegioId, anio: anioTarget, activo: true }], {
+        onConflict: 'colegio_id,anio'
+      });
+
+    const [{ data: nivExist }, { data: curExist }] = await Promise.all([
+      supabase.from('niveles').select('id, nombre').eq('colegio_id', colegioId),
+      supabase
+        .from('cursos')
+        .select('id, nombre')
+        .eq('colegio_id', colegioId)
+        .eq('anio_escolar', anioTarget)
+    ]);
+
+    const mapaNiv = new Map();
+    (nivExist || []).forEach((n) => {
+      mapaNiv.set(String(n.nombre || '').trim().toLowerCase(), n);
+    });
+
+    const faltantesNiv = [];
+    NIVELES_ESTANDAR_CHILE.forEach((nom, idx) => {
+      const k = nom.toLowerCase();
+      if (!mapaNiv.has(k)) {
+        faltantesNiv.push({ colegio_id: colegioId, nombre: nom, orden: idx + 1 });
+      }
+    });
+
+    if (faltantesNiv.length > 0) {
+      const { data: creadosNiv } = await supabase
+        .from('niveles')
+        .insert(faltantesNiv)
+        .select('id, nombre');
+      (creadosNiv || []).forEach((n) => {
+        mapaNiv.set(String(n.nombre || '').trim().toLowerCase(), n);
+      });
+    }
+
+    const setCur = new Set((curExist || []).map((c) => String(c.nombre || '').trim().toLowerCase()));
+    const faltantesCur = [];
+    NIVELES_ESTANDAR_CHILE.forEach((nom) => {
+      const k = nom.toLowerCase();
+      if (!setCur.has(k)) {
+        const nv = mapaNiv.get(k);
+        faltantesCur.push({
+          colegio_id: colegioId,
+          nivel_id: nv?.id || null,
+          nombre: nom,
+          anio_escolar: anioTarget
+        });
+      }
+    });
+
+    if (faltantesCur.length > 0) {
+      await supabase.from('cursos').insert(faltantesCur);
+    }
+  };
 
   const cargarTodo = useCallback(
     async (targetColegioId = colegioGestionId, targetOrgId = organizacionActivaId) => {
@@ -468,12 +559,47 @@ export default function GestionUsuarios({
   useEffect(() => {
     setNombreOrgEdicion(organizacionActivaObj.nombre || '');
   }, [organizacionActivaObj.id, organizacionActivaObj.nombre]);
+
   useEffect(() => {
     const colSel =
       colegiosLista.find((c) => c.id === colegioGestionId) ||
       (colegioActual?.id === colegioGestionId ? colegioActual : null);
     setCuposColegioEdicion(Number(colSel?.max_usuarios || 30));
   }, [colegiosLista, colegioGestionId, colegioActual]);
+
+  const crearAnioEscolarDesdeAdmin = async (e) => {
+    e.preventDefault();
+    if (!puedeGestionarOrganizaciones || !supabase) return;
+    const anioNum = Number(nuevoAnioEscolarAdmin);
+    if (!Number.isInteger(anioNum) || anioNum < 2027 || anioNum > 2100) {
+      alert('Ingresa un año escolar válido (ej: 2028).');
+      return;
+    }
+
+    setCreandoAnioAdmin(true);
+    try {
+      const { data: colsDB } = await supabase.from('colegios').select('id');
+      const idsCols = Array.from(
+        new Set([
+          ...(colsDB || []).map((c) => c.id),
+          ...colegiosLista.map((c) => c.id),
+          colegioGestionId || 'default'
+        ].filter(Boolean))
+      );
+
+      for (const colId of idsCols) {
+        await sembrarEstructuraBaseColegio(colId, anioNum);
+      }
+
+      if (typeof onCambiarAnioEscolar === 'function') {
+        await onCambiarAnioEscolar(anioNum);
+      }
+      await cargarTodo(colegioGestionId, organizacionActivaId);
+      alert(`Año escolar ${anioNum} creado con 1° Básico a 4° Medio en ${idsCols.length} colegio(s) y activado por defecto.`);
+    } finally {
+      setCreandoAnioAdmin(false);
+    }
+  };
 
   const guardarCuposColegioActivo = async (e) => {
     e.preventDefault();
@@ -779,13 +905,16 @@ export default function GestionUsuarios({
         alert('Error al crear colegio: ' + error.message);
         return;
       }
+
+      await sembrarEstructuraBaseColegio(idLimpio, Number(anioEscolarActivo || 2027));
+
       setNuevoColegioId('');
       setNuevoColegioNombre('');
       setNuevoColegioMaxUsuarios(30);
       if (onRecargarColegio) await onRecargarColegio();
       setColegioGestionId(idLimpio);
       await cargarTodo(idLimpio, organizacionActivaId);
-      alert(`Colegio "${nombreLimpio}" creado dentro de "${organizacionActivaObj.nombre}".`);
+      alert(`Colegio "${nombreLimpio}" creado con 1° Básico a 4° Medio en ${organizacionActivaObj.nombre}.`);
     } finally {
       setCreandoColegio(false);
     }
@@ -928,7 +1057,7 @@ export default function GestionUsuarios({
           console.error('Error sincronizando perfil:', errPerfil);
         }
 
-        if (cursosSeleccionadosForm.length > 0) {
+        if (esRolDocente(rol) && cursosSeleccionadosForm.length > 0) {
           const filasCursos = cursosSeleccionadosForm.map((cursoId) => ({
             docente_id: data.user.id,
             curso_id: cursoId,
@@ -939,6 +1068,7 @@ export default function GestionUsuarios({
             .upsert(filasCursos, { onConflict: 'docente_id,curso_id' });
         }
       }
+
       if (data?.user?.id) {
         try {
           const { data: resMail, error: errMail } = await supabase.functions.invoke('enviar-bienvenida', {
@@ -1026,7 +1156,12 @@ export default function GestionUsuarios({
     );
   };
 
-  const toggleCursoUsuario = async (userId, cursoId) => {
+  const toggleCursoUsuario = async (userId, cursoId, rolUsuario = 'docente') => {
+    if (!esRolDocente(rolUsuario)) {
+      alert('Solo los perfiles con rol Docente pueden recibir cursos asignados.');
+      return;
+    }
+
     const existe = asignaciones.some(
       (a) => a.docente_id === userId && a.curso_id === cursoId
     );
@@ -1164,7 +1299,7 @@ export default function GestionUsuarios({
       {puedeGestionarOrganizaciones && (
         <SeccionDesplegable
           titulo="Organizaciones y Colegios (SuperAdmin)"
-          subtitulo="Crea o cambia de organización, renombra la activa y gestiona los colegios dentro de ella."
+          subtitulo="Crea o cambia de organización, renombra la activa, crea futuros años escolares y gestiona colegios."
           icono={Building2}
           badge={`${organizacionActivaObj.nombre} • ${colegioObjetivoObj.nombre}`}
           abierta={pestanasAbiertas.global}
@@ -1240,6 +1375,59 @@ export default function GestionUsuarios({
             </div>
           </div>
 
+          {/* Crear Año Escolar (futuros años, predeterminado) */}
+          <form
+            onSubmit={crearAnioEscolarDesdeAdmin}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '10px',
+              background: '#f0fdf4',
+              padding: '12px 14px',
+              borderRadius: '10px',
+              border: '1px solid #bbf7d0',
+              marginBottom: '14px'
+            }}
+          >
+            <CalendarPlus size={18} color="#15803d" />
+            <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#166534' }}>
+              Año escolar activo: {anioEscolarActivo}
+            </span>
+            <input
+              type="number"
+              min="2027"
+              max="2100"
+              value={nuevoAnioEscolarAdmin}
+              onChange={(e) => setNuevoAnioEscolarAdmin(e.target.value)}
+              style={{
+                width: '110px',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: '1px solid #86efac',
+                background: '#ffffff',
+                fontSize: '13px',
+                fontWeight: '700'
+              }}
+            />
+            <button
+              type="submit"
+              disabled={creandoAnioAdmin}
+              style={{
+                background: '#15803d',
+                color: '#ffffff',
+                border: 'none',
+                borderRadius: '8px',
+                padding: '8px 14px',
+                fontWeight: '700',
+                fontSize: '12.5px',
+                cursor: 'pointer'
+              }}
+            >
+              {creandoAnioAdmin ? 'Creando año...' : 'Crear Año Escolar'}
+            </button>
+          </form>
+
           {/* 2. Renombrar Organización activa */}
           <form
             onSubmit={renombrarOrganizacionActiva}
@@ -1289,6 +1477,7 @@ export default function GestionUsuarios({
               {guardandoNombreOrg ? 'Guardando...' : 'Renombrar Organización'}
             </button>
           </form>
+
           <form
             onSubmit={guardarCuposColegioActivo}
             style={{
@@ -2350,7 +2539,14 @@ export default function GestionUsuarios({
 
           <select
             value={rol}
-            onChange={(e) => setRol(e.target.value)}
+            onChange={(e) => {
+              const nuevoRol = e.target.value;
+              setRol(nuevoRol);
+              if (!esRolDocente(nuevoRol)) {
+                setCursosSeleccionadosForm([]);
+                setDesplegableCursosFormAbierto(false);
+              }
+            }}
             style={{
               padding: '10px 12px',
               borderRadius: '8px',
@@ -2446,6 +2642,7 @@ export default function GestionUsuarios({
           <div style={{ position: 'relative' }}>
             <button
               type="button"
+              disabled={!esRolDocente(rol)}
               onClick={() => {
                 setDesplegableCursosFormAbierto((v) => !v);
                 setDesplegableAsigFormAbierto(false);
@@ -2455,24 +2652,27 @@ export default function GestionUsuarios({
                 padding: '10px 12px',
                 borderRadius: '8px',
                 border: '1px solid #cbd5e1',
-                background: '#ffffff',
+                background: esRolDocente(rol) ? '#ffffff' : '#f1f5f9',
+                color: esRolDocente(rol) ? '#0f172a' : '#94a3b8',
                 fontSize: '13px',
                 textAlign: 'left',
                 display: 'flex',
                 justifyContent: 'space-between',
                 alignItems: 'center',
-                cursor: 'pointer'
+                cursor: esRolDocente(rol) ? 'pointer' : 'not-allowed'
               }}
             >
               <span>
-                {cursosSeleccionadosForm.length > 0
-                  ? `${cursosSeleccionadosForm.length} curso(s) asignado(s)`
-                  : 'Asignar cursos (opcional)'}
+                {!esRolDocente(rol)
+                  ? 'Cursos solo para rol Docente'
+                  : cursosSeleccionadosForm.length > 0
+                    ? `${cursosSeleccionadosForm.length} curso(s) asignado(s)`
+                    : 'Asignar cursos (opcional)'}
               </span>
               <ChevronDown size={15} />
             </button>
 
-            {desplegableCursosFormAbierto && (
+            {desplegableCursosFormAbierto && esRolDocente(rol) && (
               <div
                 style={{
                   position: 'absolute',
@@ -2598,6 +2798,7 @@ export default function GestionUsuarios({
               .map((a) => cursos.find((c) => c.id === a.curso_id))
               .filter(Boolean);
 
+            const esDocenteCuenta = esRolDocente(u.rol);
             const claveMostrada = u.clave_referencia || '';
             const verClave = Boolean(clavesVisibles[u.id]);
             const estaEditandoClave = editandoClaveUserId === u.id;
@@ -3001,29 +3202,33 @@ export default function GestionUsuarios({
                             return n ? `${c.nombre} (${n})` : c.nombre;
                           })
                           .join(', ')
-                        : 'Sin cursos asignados'}
+                        : esDocenteCuenta
+                          ? 'Sin cursos asignados'
+                          : 'No aplica (solo Docente)'}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDesplegableCursosUserId(
-                          desplegableCursosUserId === u.id ? null : u.id
-                        );
-                        setDesplegableAsigUserId(null);
-                      }}
-                      style={{
-                        padding: '3px 8px',
-                        borderRadius: '6px',
-                        border: '1px solid #cbd5e1',
-                        background: '#f8fafc',
-                        fontSize: '11.5px',
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Asignar cursos
-                    </button>
+                    {esDocenteCuenta && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDesplegableCursosUserId(
+                            desplegableCursosUserId === u.id ? null : u.id
+                          );
+                          setDesplegableAsigUserId(null);
+                        }}
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          fontSize: '11.5px',
+                          cursor: 'pointer'
+                        }}
+                      >
+                        Asignar cursos
+                      </button>
+                    )}
 
-                    {desplegableCursosUserId === u.id && (
+                    {desplegableCursosUserId === u.id && esDocenteCuenta && (
                       <div
                         style={{
                           position: 'absolute',
@@ -3065,7 +3270,7 @@ export default function GestionUsuarios({
                                 <input
                                   type="checkbox"
                                   checked={asignado}
-                                  onChange={() => toggleCursoUsuario(u.id, cur.id)}
+                                  onChange={() => toggleCursoUsuario(u.id, cur.id, u.rol)}
                                 />
                                 <span>
                                   {cur.nombre} {nomNivel ? `(${nomNivel})` : ''}
