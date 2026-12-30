@@ -3739,7 +3739,11 @@ export default function App() {
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '16px' }}>
               {cursos
-                .filter((c) => c.nivel_id === nivelActivoId)
+                .filter(
+                  (c) =>
+                    c.nivel_id === nivelActivoId &&
+                    String(c.nombre || '').trim().toLowerCase() !== String(nivelActualObj?.nombre || '').trim().toLowerCase()
+                )
                 .map((curso) => {
                   const cantEvalsCurso = evaluacionesVisibles.filter(
                     (ev) => ev.curso_id === curso.id || (!ev.curso_id && ev.nivel_id === nivelActivoId)
@@ -3784,6 +3788,52 @@ export default function App() {
                     </div>
                   );
                 })}
+
+              {(esSuperAdmin || Boolean(permisosActivos?.crear_cursos) || Boolean(permisosActivos?.gestionar_estructura)) && (
+                <div
+                  onClick={() => {
+                    setCursoActivoId('');
+                    setVistaActiva('visor-curso');
+                  }}
+                  className="card-curso-colegio"
+                  style={{
+                    background: '#f8fafc',
+                    padding: '22px',
+                    borderRadius: '14px',
+                    border: '2px dashed #94a3b8',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    gap: '12px'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <div style={{ width: '42px', height: '42px', borderRadius: '10px', background: 'var(--color-colegio-suave)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                      <FilePlus2 size={22} style={{ color: 'var(--color-colegio)' }} />
+                    </div>
+                    <span className="badge-curso-colegio" style={{ fontSize: '11.5px', fontWeight: '700', padding: '4px 10px', borderRadius: '999px' }}>
+                      {cursos.filter(
+                        (c) =>
+                          c.nivel_id === nivelActivoId &&
+                          String(c.nombre || '').trim().toLowerCase() !== String(nivelActualObj?.nombre || '').trim().toLowerCase()
+                      ).length === 0 ? 'Sin cursos' : 'Agregar'}
+                    </span>
+                  </div>
+                  <div>
+                    <h3 style={{ margin: '0 0 4px 0', fontSize: '18px', color: '#0f172a' }}>Crear curso</h3>
+                    <p style={{ margin: 0, fontSize: '13px', color: '#64748b' }}>
+                      {cursos.filter(
+                        (c) =>
+                          c.nivel_id === nivelActivoId &&
+                          String(c.nombre || '').trim().toLowerCase() !== String(nivelActualObj?.nombre || '').trim().toLowerCase()
+                      ).length === 0
+                        ? `Aún no hay cursos en ${nivelActualObj?.nombre || 'este nivel'}. Haz clic para crear uno.`
+                        : `Crear otro curso en ${nivelActualObj?.nombre || 'este nivel'}.`}
+                    </p>
+                  </div>
+                </div>
+              )}
 
               <div
                 onClick={() => setModoResultadosNivel(!modoResultadosNivel)}
@@ -3866,25 +3916,60 @@ export default function App() {
 
         {vistaActiva === 'panel-curso' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <button
-                onClick={() => setVistaActiva('panel-nivel')}
-                style={{
-                  background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px',
-                  padding: '8px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px',
-                  fontWeight: '600', fontSize: '13px', color: '#334155'
-                }}
-              >
-                <ArrowLeft size={16} /> Volver a {nivelActualObj?.nombre || 'Nivel'}
-              </button>
-              <div>
-                <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--color-colegio)', textTransform: 'uppercase' }}>
-                  {nivelActualObj?.nombre} • Año {anioEscolarActivo}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <button
+                  onClick={() => setVistaActiva('panel-nivel')}
+                  style={{
+                    background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px',
+                    padding: '8px 12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px',
+                    fontWeight: '600', fontSize: '13px', color: '#334155'
+                  }}
+                >
+                  <ArrowLeft size={16} /> Volver a {nivelActualObj?.nombre || 'Nivel'}
+                </button>
+                <div>
+                  <div style={{ fontSize: '12px', fontWeight: '700', color: 'var(--color-colegio)', textTransform: 'uppercase' }}>
+                    {nivelActualObj?.nombre} • Año {anioEscolarActivo}
+                  </div>
+                  <h1 style={{ margin: 0, fontSize: '24px', color: '#0f172a' }}>
+                    {cursoActualObj ? cursoActualObj.nombre : 'Curso'}
+                  </h1>
                 </div>
-                <h1 style={{ margin: 0, fontSize: '24px', color: '#0f172a' }}>
-                  {cursoActualObj ? cursoActualObj.nombre : 'Curso'}
-                </h1>
               </div>
+
+              {cursoActivoId && (esSuperAdmin || Boolean(permisosActivos?.crear_cursos) || Boolean(permisosActivos?.gestionar_estructura)) && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!supabase) return;
+                    if (!confirm(`¿Eliminar definitivamente el curso "${cursoActualObj?.nombre || 'este curso'}" y todos sus estudiantes?`)) return;
+                    const { error } = await supabase.from('cursos').delete().eq('id', cursoActivoId);
+                    if (error) {
+                      alert('Error al eliminar curso: ' + error.message);
+                      return;
+                    }
+                    setCursoActivoId('');
+                    await cargarEstructuraEscolar(profesor, permisosActivos, anioEscolarActivo, profesor.colegio_id || 'default');
+                    setVistaActiva('panel-nivel');
+                  }}
+                  style={{
+                    background: '#fef2f2',
+                    color: '#dc2626',
+                    border: '1px solid #fecaca',
+                    borderRadius: '8px',
+                    padding: '8px 14px',
+                    cursor: 'pointer',
+                    fontWeight: '700',
+                    fontSize: '13px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px'
+                  }}
+                >
+                  <Trash2 size={15} /> Eliminar Curso
+                </button>
+              )}
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '20px' }}>

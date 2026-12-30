@@ -342,14 +342,10 @@ export default function GestionUsuarios({
         onConflict: 'colegio_id,anio'
       });
 
-    const [{ data: nivExist }, { data: curExist }] = await Promise.all([
-      supabase.from('niveles').select('id, nombre').eq('colegio_id', colegioId),
-      supabase
-        .from('cursos')
-        .select('id, nombre')
-        .eq('colegio_id', colegioId)
-        .eq('anio_escolar', anioTarget)
-    ]);
+    const { data: nivExist } = await supabase
+      .from('niveles')
+      .select('id, nombre')
+      .eq('colegio_id', colegioId);
 
     const mapaNiv = new Map();
     (nivExist || []).forEach((n) => {
@@ -365,32 +361,7 @@ export default function GestionUsuarios({
     });
 
     if (faltantesNiv.length > 0) {
-      const { data: creadosNiv } = await supabase
-        .from('niveles')
-        .insert(faltantesNiv)
-        .select('id, nombre');
-      (creadosNiv || []).forEach((n) => {
-        mapaNiv.set(String(n.nombre || '').trim().toLowerCase(), n);
-      });
-    }
-
-    const setCur = new Set((curExist || []).map((c) => String(c.nombre || '').trim().toLowerCase()));
-    const faltantesCur = [];
-    NIVELES_ESTANDAR_CHILE.forEach((nom) => {
-      const k = nom.toLowerCase();
-      if (!setCur.has(k)) {
-        const nv = mapaNiv.get(k);
-        faltantesCur.push({
-          colegio_id: colegioId,
-          nivel_id: nv?.id || null,
-          nombre: nom,
-          anio_escolar: anioTarget
-        });
-      }
-    });
-
-    if (faltantesCur.length > 0) {
-      await supabase.from('cursos').insert(faltantesCur);
+      await supabase.from('niveles').insert(faltantesNiv);
     }
   };
 
@@ -595,7 +566,7 @@ export default function GestionUsuarios({
         await onCambiarAnioEscolar(anioNum);
       }
       await cargarTodo(colegioGestionId, organizacionActivaId);
-      alert(`Año escolar ${anioNum} creado con 1° Básico a 4° Medio en ${idsCols.length} colegio(s) y activado por defecto.`);
+      alert(`Año escolar ${anioNum} creado con niveles de 1° Básico a 4° Medio en ${idsCols.length} colegio(s) (sin cursos automáticos) y activado por defecto.`);
     } finally {
       setCreandoAnioAdmin(false);
     }
@@ -914,7 +885,7 @@ export default function GestionUsuarios({
       if (onRecargarColegio) await onRecargarColegio();
       setColegioGestionId(idLimpio);
       await cargarTodo(idLimpio, organizacionActivaId);
-      alert(`Colegio "${nombreLimpio}" creado con 1° Básico a 4° Medio en ${organizacionActivaObj.nombre}.`);
+      alert(`Colegio "${nombreLimpio}" creado con niveles de 1° Básico a 4° Medio (sin cursos automáticos) en ${organizacionActivaObj.nombre}.`);
     } finally {
       setCreandoColegio(false);
     }

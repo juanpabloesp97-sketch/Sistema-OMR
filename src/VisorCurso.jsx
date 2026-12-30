@@ -209,10 +209,10 @@ export default function VisorCurso({
         return;
       }
 
-      const [{ data: nivelesExistentes }, { data: cursosExistentes }] = await Promise.all([
-        supabase.from('niveles').select('id, nombre, colegio_id').in('colegio_id', idsColegios),
-        supabase.from('cursos').select('id, nombre, nivel_id, colegio_id, anio_escolar').in('colegio_id', idsColegios)
-      ]);
+      const { data: nivelesExistentes } = await supabase
+        .from('niveles')
+        .select('id, nombre, colegio_id')
+        .in('colegio_id', idsColegios);
 
       const mapaNiveles = new Map();
       (nivelesExistentes || []).forEach((nv) => {
@@ -234,49 +234,12 @@ export default function VisorCurso({
       });
 
       if (nivelesFaltantes.length > 0) {
-        const { data: nivelesCreados, error: errNiv } = await supabase
+        const { error: errNiv } = await supabase
           .from('niveles')
-          .insert(nivelesFaltantes)
-          .select('id, nombre, colegio_id');
+          .insert(nivelesFaltantes);
 
         if (errNiv) {
           alert('Error al crear niveles de 1° Básico a 4° Medio: ' + errNiv.message);
-          return;
-        }
-        (nivelesCreados || []).forEach((nv) => {
-          mapaNiveles.set(`${nv.colegio_id || 'default'}::${String(nv.nombre || '').trim().toLowerCase()}`, nv);
-        });
-      }
-
-      const setCursosExistentes = new Set(
-        (cursosExistentes || [])
-          .filter((c) => Number(c.anio_escolar) === anioNum)
-          .map((c) => `${c.colegio_id || 'default'}::${String(c.nombre || '').trim().toLowerCase()}`)
-      );
-
-      const cursosFaltantes = [];
-      idsColegios.forEach((colId) => {
-        NIVELES_ESTANDAR_CHILE.forEach((nombreNivel) => {
-          const claveCurso = `${colId}::${nombreNivel.toLowerCase()}`;
-          if (!setCursosExistentes.has(claveCurso)) {
-            const nivObj = mapaNiveles.get(claveCurso);
-            cursosFaltantes.push({
-              colegio_id: colId,
-              nivel_id: nivObj?.id || null,
-              nombre: nombreNivel,
-              anio_escolar: anioNum
-            });
-          }
-        });
-      });
-
-      if (cursosFaltantes.length > 0) {
-        const { error: errCur } = await supabase
-          .from('cursos')
-          .insert(cursosFaltantes);
-
-        if (errCur) {
-          alert('Error al crear cursos de 1° Básico a 4° Medio: ' + errCur.message);
           return;
         }
       }
@@ -288,7 +251,7 @@ export default function VisorCurso({
         await onRecargarEstructura();
       }
       alert(
-        `Año escolar ${anioNum} verificado/creado: cursos de 1° Básico a 4° Medio listos en ${idsColegios.length} colegio(s).`
+        `Año escolar ${anioNum} verificado/creado: niveles de 1° Básico a 4° Medio listos en ${idsColegios.length} colegio(s) (sin cursos automáticos).`
       );
     } finally {
       setCreandoAnioEscolar(false);

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   Home, User, GraduationCap, FilePlus2, Building2,
-  ChevronDown, ChevronRight, Menu, X, Users, LogOut, Calendar, HelpCircle
+  ChevronDown, ChevronRight, Menu, X, Users, LogOut, Calendar, HelpCircle, FolderPlus
 } from 'lucide-react';
 
 const ETIQUETAS_ROL = {
@@ -129,6 +129,8 @@ export default function Sidebar({
 
   const puedeConfigurarCursos =
     ['admin', 'director', 'utp', 'superadmin', 'megaadmin'].includes(rolNorm) ||
+    Boolean(permisos?.crear_niveles) ||
+    Boolean(permisos?.crear_cursos) ||
     Boolean(permisos?.configurar_cursos) ||
     Boolean(permisos?.gestionar_estructura);
 
@@ -157,7 +159,11 @@ export default function Sidebar({
 
     return nivelesBase.map((nivel) => {
       const claveNivel = `${prefijoClave}niv-${nivel.id}`;
-      const cursosDelNivel = cursosBase.filter((c) => c.nivel_id === nivel.id);
+      const cursosDelNivel = cursosBase.filter(
+        (c) =>
+          c.nivel_id === nivel.id &&
+          String(c.nombre || '').trim().toLowerCase() !== String(nivel.nombre || '').trim().toLowerCase()
+      );
       const nivelAbierto = Boolean(nivelesAbiertos[claveNivel]);
       const esNivelSeleccionado =
         vistaActiva === 'panel-nivel' &&
@@ -182,6 +188,7 @@ export default function Sidebar({
                 }
                 setNivelActivoId(nivel.id);
                 setCursoActivoId('');
+                setNivelesAbiertos((prev) => ({ ...prev, [claveNivel]: true }));
                 setVistaActiva('panel-nivel');
               }}
               style={{
@@ -218,109 +225,172 @@ export default function Sidebar({
           {nivelAbierto && (
             <div style={{ paddingLeft: '10px', display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '2px' }}>
               {cursosDelNivel.length === 0 ? (
-                <span style={{ fontSize: '11.5px', color: '#94a3b8', padding: '4px 8px' }}>
-                  Sin cursos en {anioEscolarActivo}
-                </span>
+                puedeConfigurarCursos ? (
+                  <button
+                    onClick={async () => {
+                      if (colIdFiltro && colegioActual?.id !== colIdFiltro && typeof onSeleccionarColegio === 'function') {
+                        await onSeleccionarColegio(colIdFiltro);
+                      }
+                      setNivelActivoId(nivel.id);
+                      setCursoActivoId('');
+                      setVistaActiva('visor-curso');
+                    }}
+                    style={{
+                      padding: '5px 8px',
+                      border: '1px dashed #cbd5e1',
+                      borderRadius: '6px',
+                      background: '#f8fafc',
+                      color: 'var(--color-colegio, #1d4ed8)',
+                      fontSize: '11.5px',
+                      fontWeight: '700',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '5px'
+                    }}
+                  >
+                    <FolderPlus size={13} />
+                    <span>Crear curso</span>
+                  </button>
+                ) : (
+                  <span style={{ fontSize: '11.5px', color: '#94a3b8', padding: '4px 8px' }}>
+                    Sin cursos en {anioEscolarActivo}
+                  </span>
+                )
               ) : (
-                cursosDelNivel.map((curso) => {
-                  const claveCurso = `${prefijoClave}cur-${curso.id}`;
-                  const evalsDelCurso = evaluaciones.filter(
-                    (ev) =>
-                      (!colIdFiltro || !ev.colegio_id || ev.colegio_id === colIdFiltro) &&
-                      (ev.curso_id === curso.id || (!ev.curso_id && ev.nivel_id === nivel.id))
-                  );
-                  const cursoAbierto = Boolean(cursosAbiertos[claveCurso]);
-                  const esCursoSeleccionado =
-                    vistaActiva === 'panel-curso' &&
-                    cursoActivoId === curso.id &&
-                    (!colIdFiltro || colegioActual?.id === colIdFiltro);
+                <>
+                  {cursosDelNivel.map((curso) => {
+                    const claveCurso = `${prefijoClave}cur-${curso.id}`;
+                    const evalsDelCurso = evaluaciones.filter(
+                      (ev) =>
+                        (!colIdFiltro || !ev.colegio_id || ev.colegio_id === colIdFiltro) &&
+                        (ev.curso_id === curso.id || (!ev.curso_id && ev.nivel_id === nivel.id))
+                    );
+                    const cursoAbierto = Boolean(cursosAbiertos[claveCurso]);
+                    const esCursoSeleccionado =
+                      vistaActiva === 'panel-curso' &&
+                      cursoActivoId === curso.id &&
+                      (!colIdFiltro || colegioActual?.id === colIdFiltro);
 
-                  return (
-                    <div key={claveCurso}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          borderRadius: '6px',
-                          background: esCursoSeleccionado ? 'var(--color-colegio-suave, #eff6ff)' : 'transparent'
-                        }}
-                      >
-                        <button
-                          onClick={async () => {
-                            if (colIdFiltro && colegioActual?.id !== colIdFiltro && typeof onSeleccionarColegio === 'function') {
-                              await onSeleccionarColegio(colIdFiltro);
-                            }
-                            setNivelActivoId(nivel.id);
-                            setCursoActivoId(curso.id);
-                            setVistaActiva('panel-curso');
-                          }}
+                    return (
+                      <div key={claveCurso}>
+                        <div
                           style={{
-                            flex: 1,
-                            padding: '6px 8px',
-                            border: 'none',
-                            background: 'transparent',
-                            color: esCursoSeleccionado ? 'var(--color-colegio, #1d4ed8)' : '#334155',
-                            fontSize: '12.5px',
-                            fontWeight: esCursoSeleccionado ? '700' : '500',
-                            cursor: 'pointer',
-                            textAlign: 'left'
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            borderRadius: '6px',
+                            background: esCursoSeleccionado ? 'var(--color-colegio-suave, #eff6ff)' : 'transparent'
                           }}
                         >
-                          {curso.nombre}
-                        </button>
-                        {evalsDelCurso.length > 0 && (
                           <button
-                            onClick={(e) => toggleCurso(e, claveCurso)}
+                            onClick={async () => {
+                              if (colIdFiltro && colegioActual?.id !== colIdFiltro && typeof onSeleccionarColegio === 'function') {
+                                await onSeleccionarColegio(colIdFiltro);
+                              }
+                              setNivelActivoId(nivel.id);
+                              setCursoActivoId(curso.id);
+                              setVistaActiva('panel-curso');
+                            }}
                             style={{
-                              padding: '5px 8px',
+                              flex: 1,
+                              padding: '6px 8px',
                               border: 'none',
                               background: 'transparent',
-                              color: '#64748b',
+                              color: esCursoSeleccionado ? 'var(--color-colegio, #1d4ed8)' : '#334155',
+                              fontSize: '12.5px',
+                              fontWeight: esCursoSeleccionado ? '700' : '500',
                               cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center'
+                              textAlign: 'left'
                             }}
                           >
-                            {cursoAbierto ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                            {curso.nombre}
                           </button>
-                        )}
-                      </div>
-
-                      {cursoAbierto && evalsDelCurso.length > 0 && (
-                        <div style={{ paddingLeft: '12px', display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '2px', borderLeft: '1px solid #e2e8f0', marginLeft: '8px' }}>
-                          {evalsDelCurso.map((ev) => (
+                          {evalsDelCurso.length > 0 && (
                             <button
-                              key={`${claveCurso}-${ev.id}`}
-                              onClick={async () => {
-                                if (colIdFiltro && colegioActual?.id !== colIdFiltro && typeof onSeleccionarColegio === 'function') {
-                                  await onSeleccionarColegio(colIdFiltro);
-                                }
-                                onAbrirEvaluacion(ev, curso.id);
-                              }}
+                              onClick={(e) => toggleCurso(e, claveCurso)}
                               style={{
                                 padding: '5px 8px',
                                 border: 'none',
-                                borderRadius: '5px',
                                 background: 'transparent',
-                                color: '#475569',
-                                fontSize: '12px',
+                                color: '#64748b',
                                 cursor: 'pointer',
-                                textAlign: 'left',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis'
+                                display: 'flex',
+                                alignItems: 'center'
                               }}
-                              title={ev.titulo}
                             >
-                              - {ev.titulo}
+                              {cursoAbierto ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                             </button>
-                          ))}
+                          )}
                         </div>
-                      )}
-                    </div>
-                  );
-                })
+
+                        {cursoAbierto && evalsDelCurso.length > 0 && (
+                          <div style={{ paddingLeft: '12px', display: 'flex', flexDirection: 'column', gap: '2px', marginTop: '2px', borderLeft: '1px solid #e2e8f0', marginLeft: '8px' }}>
+                            {evalsDelCurso.map((ev) => (
+                              <button
+                                key={`${claveCurso}-${ev.id}`}
+                                onClick={async () => {
+                                  if (colIdFiltro && colegioActual?.id !== colIdFiltro && typeof onSeleccionarColegio === 'function') {
+                                    await onSeleccionarColegio(colIdFiltro);
+                                  }
+                                  onAbrirEvaluacion(ev, curso.id);
+                                }}
+                                style={{
+                                  padding: '5px 8px',
+                                  border: 'none',
+                                  borderRadius: '5px',
+                                  background: 'transparent',
+                                  color: '#475569',
+                                  fontSize: '12px',
+                                  cursor: 'pointer',
+                                  textAlign: 'left',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis'
+                                }}
+                                title={ev.titulo}
+                              >
+                                - {ev.titulo}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {puedeConfigurarCursos && (
+                    <button
+                      onClick={async () => {
+                        if (colIdFiltro && colegioActual?.id !== colIdFiltro && typeof onSeleccionarColegio === 'function') {
+                          await onSeleccionarColegio(colIdFiltro);
+                        }
+                        setNivelActivoId(nivel.id);
+                        setCursoActivoId('');
+                        setVistaActiva('visor-curso');
+                      }}
+                      style={{
+                        padding: '4px 8px',
+                        marginTop: '2px',
+                        border: 'none',
+                        borderRadius: '5px',
+                        background: 'transparent',
+                        color: '#64748b',
+                        fontSize: '11.5px',
+                        fontWeight: '600',
+                        cursor: 'pointer',
+                        textAlign: 'left',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '4px'
+                      }}
+                    >
+                      <FolderPlus size={12} />
+                      <span>Crear curso</span>
+                    </button>
+                  )}
+                </>
               )}
             </div>
           )}
