@@ -227,14 +227,7 @@ export default function App() {
   const ignorarPushHistoryRef = useRef(false);
   const ultimoHashHistoryRef = useRef('');
 
-  const listaAnios = Array.from(
-  new Set([
-    2026,
-    Number(anioEscolarActivo || 2027),
-    ...(aniosDB || []).map((a) => Number(a.anio ?? a)).filter(Boolean)
-  ])
-).sort((a, b) => b - a);
-setAniosDisponibles(listaAnios);
+  const [aniosDisponibles, setAniosDisponibles] = useState([2027]);
   const [anioEscolarActivo, setAnioEscolarActivo] = useState(2027);
   const [colegioActual, setColegioActual] = useState({
     id: 'default',
