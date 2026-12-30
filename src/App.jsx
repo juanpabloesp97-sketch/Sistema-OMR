@@ -475,7 +475,7 @@ export default function App() {
       setAniosDisponibles(lista);
       return { lista, vigente };
     }
-    setAniosDisponibles([2027]);
+    setAniosDisponibles((prev) => Array.from(new Set([2026, 2027, ...(prev || [])])).sort((a, b) => b - a));
     return { lista: [2027], vigente: 2027 };
   };
   
