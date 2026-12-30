@@ -279,6 +279,8 @@ export default function App() {
 
   const [niveles, setNiveles] = useState([]);
   const [cursos, setCursos] = useState([]);
+  const [nivelesOrganizacion, setNivelesOrganizacion] = useState([]);
+  const [cursosOrganizacion, setCursosOrganizacion] = useState([]);
   const [cursosAsignadosAula, setCursosAsignadosAula] = useState(new Set());
 
   const [evaluacionesVisibles, setEvaluacionesVisibles] = useState([]);
@@ -1171,8 +1173,8 @@ export default function App() {
         .order('nombre')
     ]);
 
-    if (Array.isArray(nivOrg)) setNiveles(nivOrg);
-    if (Array.isArray(curOrg)) setCursos(curOrg);
+    if (Array.isArray(nivOrg)) setNivelesOrganizacion(nivOrg);
+    if (Array.isArray(curOrg)) setCursosOrganizacion(curOrg);
   };
 
   const cargarEstructuraEscolar = async (
@@ -3498,8 +3500,8 @@ export default function App() {
           if (v === 'crear-evaluacion') iniciarNuevaEvaluacion();
           else setVistaActiva(v);
         }}
-        niveles={niveles}
-        cursos={cursos}
+        niveles={esSuperAdminOrgOMega && nivelesOrganizacion.length > 0 ? nivelesOrganizacion : niveles}
+        cursos={esSuperAdminOrgOMega && cursosOrganizacion.length > 0 ? cursosOrganizacion : cursos}
         evaluaciones={evaluacionesVisibles}
         nivelActivoId={nivelActivoId}
         setNivelActivoId={(id) => {
