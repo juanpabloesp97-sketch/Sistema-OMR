@@ -227,7 +227,7 @@ export default function App() {
   const ignorarPushHistoryRef = useRef(false);
   const ultimoHashHistoryRef = useRef('');
 
-  const [aniosDisponibles, setAniosDisponibles] = useState([2027]);
+  const [aniosDisponibles, setAniosDisponibles] = useState([2026, 2027]);
   const [anioEscolarActivo, setAnioEscolarActivo] = useState(2027);
   const [colegioActual, setColegioActual] = useState({
     id: 'default',
